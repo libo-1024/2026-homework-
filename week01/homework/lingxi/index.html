@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 灵犀助手</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#13151e',
+                        darkCard: '#1f212e',
+                        darkInput: '#2a2d3e',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+
+    <style>
+        /* Markdown 基础样式定义 */
+        .markdown-body { font-size: 15px; line-height: 1.6; }
+        .markdown-body p { margin-bottom: 1em; }
+        .markdown-body h1, .markdown-body h2, .markdown-body h3 { font-weight: bold; margin-top: 1.5em; margin-bottom: 0.5em; }
+        .markdown-body h1 { font-size: 1.5em; }
+        .markdown-body h2 { font-size: 1.3em; }
+        .markdown-body ul { list-style-type: disc; padding-left: 2em; margin-bottom: 1em; }
+        .markdown-body ol { list-style-type: decimal; padding-left: 2em; margin-bottom: 1em; }
+       /* 1. 行内短代码 (排除 pre 里面的 code，只针对段落里夹杂的单词) */
+        .markdown-body :not(pre) > code { 
+            color: #d63200; 
+            background-color: rgba(255, 229, 219, 0.6); 
+            padding: 0.2em 0.4em; 
+            border-radius: 4px; 
+            font-family: monospace; 
+        }
+        .dark .markdown-body :not(pre) > code { 
+            color: #ff8b66; 
+            background-color: rgba(255, 139, 102, 0.15); 
+        }
+
+        /* 2. 代码块外层容器 (统一保持极客深色风格，无论浅色深色主题都很有质感) */
+        .markdown-body pre { 
+            background-color: #282c34 !important; /* 强制底色匹配 atom-one-dark */
+            border-radius: 8px; 
+            margin-bottom: 1em; 
+            position: relative; 
+            padding: 0; 
+            overflow: hidden; 
+        }
+
+        /* 3. 代码块内层文字 */
+        .markdown-body pre code { 
+            display: block; 
+            padding: 12px 16px; 
+            font-size: 14px; 
+            font-family: Consolas, Monaco, 'Andale Mono', monospace; 
+            overflow-x: auto; 
+            background: transparent !important; /* 核心修复：清除所有衬底背景 */
+            color: #abb2bf; /* 即使没匹配到语法高亮，也给一个默认的浅灰色文字 */
+            line-height: 1.5;
+        }
+        .markdown-body blockquote { border-left: 4px solid #6b7280; padding-left: 1em; color: #6b7280; margin-bottom: 1em; }
+        
+        /* 代码块顶部栏样式 */
+        .code-header {
+            display: flex; justify-content: space-between; align-items: center;
+            background-color: #1e1e1e; padding: 6px 12px;
+            border-top-left-radius: 8px; border-top-right-radius: 8px;
+            color: #abb2bf; font-size: 12px;
+        }
+        .copy-btn { cursor: pointer; transition: color 0.2s; }
+        .copy-btn:hover { color: #fff; }
+        
+        /* 打字机光标动画 */
+        .cursor-blink { display: inline-block; width: 6px; height: 16px; background-color: currentColor; animation: blink 1s step-end infinite; vertical-align: middle; margin-left: 2px;}
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* 隐藏滚动条但保留功能 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+
+        /* 表格整体与单元格基础样式 */
+        .markdown-body table { width: 100%; border-collapse: collapse; margin-bottom: 1em; }
+        .markdown-body th, .markdown-body td { border: 1px solid #e5e7eb; padding: 8px 12px; text-align: left; }
+        /* 表头浅色背景 */
+        .markdown-body th { background-color: #f9fafb; font-weight: bold; }
+        
+        /* 适配深色模式的表格 */
+        .dark .markdown-body th, .dark .markdown-body td { border-color: #374151; }
+        .dark .markdown-body th { background-color: #1f2937; }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-darkBg text-gray-900 dark:text-gray-100 h-screen flex flex-col transition-colors duration-300">
+
+    <header class="flex justify-between items-center p-4">
+        <div class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-500 to-purple-500">AI 灵犀</div>
+        <div class="flex gap-4 text-gray-500 dark:text-gray-400">
+            <button id="themeToggleBtn" class="hover:text-gray-900 dark:hover:text-white transition" title="切换主题">
+                <i class="fas fa-sun"></i>
+            </button>
+            <button id="clearChatBtn" class="hover:text-gray-900 dark:hover:text-white transition" title="清空对话">
+                <i class="fas fa-trash-alt"></i>
+            </button>
+        </div>
+    </header>
+
+    <main id="chatContainer" class="flex-1 overflow-y-auto p-4 md:px-20 lg:px-40 pb-32 scroll-smooth">
+        <div id="welcomeArea" class="h-full flex flex-col items-center justify-center space-y-10 mt-10">
+            <div class="text-center space-y-4">
+                <h1 class="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-indigo-500 to-purple-500 py-2">
+                    嗨，我是灵犀
+                </h1>
+                <p class="text-lg text-gray-500 dark:text-gray-400">我能帮你什么吗？</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 w-full max-w-5xl">
+                <button class="suggestion-card bg-white dark:bg-darkCard p-5 rounded-xl border border-gray-200 dark:border-gray-800 hover:shadow-lg transition text-left h-32 flex flex-col justify-between group">
+                    <span class="text-sm">我是一名前端开发初学者，如何提升相关技能？</span>
+                    <div class="self-end bg-blue-100 dark:bg-blue-900/30 p-2 rounded-full text-blue-500 opacity-50 group-hover:opacity-100 transition">
+                        <i class="fas fa-pencil-alt"></i>
+                    </div>
+                </button>
+                <button class="suggestion-card bg-white dark:bg-darkCard p-5 rounded-xl border border-gray-200 dark:border-gray-800 hover:shadow-lg transition text-left h-32 flex flex-col justify-between group">
+                    <span class="text-sm">有哪些平价又新颖的生日礼物适合送朋友。</span>
+                    <div class="self-end bg-green-100 dark:bg-green-900/30 p-2 rounded-full text-green-500 opacity-50 group-hover:opacity-100 transition">
+                        <i class="fas fa-lightbulb"></i>
+                    </div>
+                </button>
+                <button class="suggestion-card bg-white dark:bg-darkCard p-5 rounded-xl border border-gray-200 dark:border-gray-800 hover:shadow-lg transition text-left h-32 flex flex-col justify-between group">
+                    <span class="text-sm">准备在家里办一个大型家庭聚会，帮我计划。</span>
+                    <div class="self-end bg-yellow-100 dark:bg-yellow-900/30 p-2 rounded-full text-yellow-500 opacity-50 group-hover:opacity-100 transition">
+                        <i class="fas fa-compass"></i>
+                    </div>
+                </button>
+                <button class="suggestion-card bg-white dark:bg-darkCard p-5 rounded-xl border border-gray-200 dark:border-gray-800 hover:shadow-lg transition text-left h-32 flex flex-col justify-between group">
+                    <span class="text-sm">带小朋友去野餐，有什么好玩的活动建议吗？</span>
+                    <div class="self-end bg-purple-100 dark:bg-purple-900/30 p-2 rounded-full text-purple-500 opacity-50 group-hover:opacity-100 transition">
+                        <i class="fas fa-wrench"></i>
+                    </div>
+                </button>
+            </div>
+        </div>
+        
+        <div id="messagesArea" class="flex flex-col space-y-6 hidden w-full max-w-4xl mx-auto"></div>
+    </main>
+
+    <div class="fixed bottom-0 w-full bg-gray-50 dark:bg-darkBg pt-2 pb-6 px-4">
+        <div class="max-w-4xl mx-auto relative">
+            
+            <div id="imagePreviewContainer" class="hidden absolute -top-20 left-4 bg-white dark:bg-darkInput p-2 rounded-lg shadow-md border border-gray-200 dark:border-gray-700">
+                <div class="relative">
+                    <img id="imagePreview" src="" alt="Preview" class="h-16 w-16 object-cover rounded">
+                    <button id="removeImageBtn" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs shadow">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex items-end bg-white dark:bg-darkInput rounded-2xl border border-gray-300 dark:border-gray-700 shadow-sm p-2 transition-all focus-within:ring-1 focus-within:ring-blue-500">
+                
+                <label class="cursor-pointer p-3 text-gray-500 hover:text-blue-500 transition">
+                    <i class="fas fa-paperclip text-lg"></i>
+                    <input type="file" id="fileInput" accept="image/*" class="hidden">
+                </label>
+
+                <textarea id="userInput" rows="1" class="flex-1 max-h-48 bg-transparent p-3 outline-none resize-none text-sm" placeholder="有问题尽情问我 (Enter 发送, Shift+Enter 换行)"></textarea>
+
+                <div class="p-2 flex gap-2">
+                    <button id="stopBtn" class="hidden p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-red-500 hover:text-white transition" title="停止生成">
+                        <i class="fas fa-stop"></i>
+                    </button>
+                    <button id="sendBtn" class="hidden p-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition" title="发送消息">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="text-center text-xs text-gray-400 mt-2">
+                内容由 AI 大模型生成，请仔细甄别
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 核心逻辑实现
+         */
+        const API_KEY_NAME = 'LINGXI_API_KEY';
+        // 选用 Qwen-VL 模型以支持多模态（图片+文本）
+        const API_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
+        const MODEL_NAME = 'qwen3.5-plus'; 
+
+        /**
+ * 核心逻辑实现 (已修复 CORS 并适配兼容模式 API)
+ */
+
+
+// DOM 元素获取
+const elements = {
+    themeToggle: document.getElementById('themeToggleBtn'),
+    clearChat: document.getElementById('clearChatBtn'),
+    welcomeArea: document.getElementById('welcomeArea'),
+    messagesArea: document.getElementById('messagesArea'),
+    chatContainer: document.getElementById('chatContainer'),
+    userInput: document.getElementById('userInput'),
+    sendBtn: document.getElementById('sendBtn'),
+    stopBtn: document.getElementById('stopBtn'),
+    fileInput: document.getElementById('fileInput'),
+    imagePreviewContainer: document.getElementById('imagePreviewContainer'),
+    imagePreview: document.getElementById('imagePreview'),
+    removeImageBtn: document.getElementById('removeImageBtn'),
+    suggestionCards: document.querySelectorAll('.suggestion-card')
+};
+
+let chatHistory = [];
+let currentImageBase64 = null;
+let abortController = null;
+
+// ================= 1. 主题切换逻辑 =================
+function initTheme() {
+    const isDark = localStorage.getItem('theme') !== 'light';
+    if (isDark) {
+        document.documentElement.classList.add('dark');
+        elements.themeToggle.innerHTML = '<i class="fas fa-moon"></i>';
+    } else {
+        document.documentElement.classList.remove('dark');
+        elements.themeToggle.innerHTML = '<i class="fas fa-sun"></i>';
+    }
+}
+
+elements.themeToggle.addEventListener('click', () => {
+    const isDark = document.documentElement.classList.toggle('dark');
+    localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    elements.themeToggle.innerHTML = isDark ? '<i class="fas fa-moon"></i>' : '<i class="fas fa-sun"></i>';
+});
+
+// ================= 2. Markdown 解析配置 =================
+marked.setOptions({
+    langPrefix: 'hljs language-',
+    highlight: function(code, lang) {
+       
+    }
+});
+
+// ================= 3. 输入区与交互逻辑 =================
+elements.userInput.addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = (this.scrollHeight) + 'px';
+    const hasText = this.value.trim().length > 0;
+    elements.sendBtn.classList.toggle('hidden', !(hasText || currentImageBase64));
+});
+
+elements.userInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (elements.userInput.value.trim() || currentImageBase64) sendMessage();
+    }
+});
+
+elements.fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            currentImageBase64 = event.target.result;
+            elements.imagePreview.src = currentImageBase64;
+            elements.imagePreviewContainer.classList.remove('hidden');
+            elements.sendBtn.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+    e.target.value = ''; 
+});
+
+elements.removeImageBtn.addEventListener('click', () => {
+    currentImageBase64 = null;
+    elements.imagePreviewContainer.classList.add('hidden');
+    if (elements.userInput.value.trim().length === 0) {
+        elements.sendBtn.classList.add('hidden');
+    }
+});
+
+elements.suggestionCards.forEach(card => {
+    card.addEventListener('click', () => {
+        const text = card.querySelector('span').innerText;
+        elements.userInput.value = text;
+        sendMessage();
+    });
+});
+
+// ================= 4. 对话渲染逻辑 =================
+function appendMessage(role, contentArray) {
+    elements.welcomeArea.classList.add('hidden');
+    elements.messagesArea.classList.remove('hidden');
+
+    const msgDiv = document.createElement('div');
+    // 👇 利用 flex-row-reverse 让用户头像和气泡靠右并反向排列
+    msgDiv.className = `flex w-full gap-4 ${role === 'user' ? 'flex-row-reverse' : 'flex-row'}`;
+
+    const textMsg = typeof contentArray === 'string' ? contentArray : contentArray.find(c => c.type === 'text')?.text || '';
+    const imgMsg = typeof contentArray === 'object' ? contentArray.find(c => c.type === 'image_url')?.image_url?.url : null;
+
+    // 统一头像 HTML 模板
+    const avatarHTML = role === 'user' 
+        ? `<div class="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
+               <i class="fas fa-user"></i>
+           </div>` // 用户：蓝色背景 + 用户图标
+        : `<div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
+               <i class="fas fa-robot"></i>
+           </div>`; // AI：渐变背景 + 机器人图标
+
+    if (role === 'user') {
+        msgDiv.innerHTML = `
+            ${avatarHTML}
+            <div class="max-w-[70%] bg-blue-600 text-white px-5 py-3 rounded-2xl rounded-tr-sm shadow-sm">
+                ${imgMsg ? `<img src="${imgMsg}" class="max-w-xs rounded-lg mb-2">` : ''}
+                <div class="whitespace-pre-wrap">${escapeHTML(textMsg)}</div>
+            </div>
+        `;
+    } else {
+        msgDiv.innerHTML = `
+            ${avatarHTML}
+            <div class="markdown-body text-gray-800 dark:text-gray-200 pt-1 flex-1 overflow-hidden" id="ai-content-current">
+                </div>
+        `;
+    }
+    
+    elements.messagesArea.appendChild(msgDiv);
+    scrollToBottom();
+    return msgDiv;
+}
+// ================= 5. API 请求与流式数据处理 =================
+async function sendMessage() {
+    
+    const apiKey = localStorage.getItem(API_KEY_NAME);
+    if (!apiKey) {
+        alert('请先按 F12 打开控制台，输入 localStorage.setItem("LINGXI_API_KEY", "你的API Key") 进行设置！');
+        return;
+    }
+
+    const text = elements.userInput.value.trim();
+    const currentImg = currentImageBase64;
+    
+    if (!text && !currentImg) return;
+    const currentModel = currentImg ? 'qwen-vl-plus' : 'qwen-plus'; 
+    // 【改动 3】构建符合标准协议的消息体
+    const content = [];
+    if (text) content.push({ type: 'text', text: text });
+    if (currentImg) content.push({ type: 'image_url', image_url: { url: currentImg } });
+
+    elements.userInput.value = '';
+    elements.userInput.style.height = 'auto';
+    elements.removeImageBtn.click();
+    elements.sendBtn.classList.add('hidden');
+
+    appendMessage('user', content);
+    chatHistory.push({ role: 'user', content: content });
+
+    const aiMsgDiv = appendMessage('assistant', '');
+    const contentContainer = aiMsgDiv.querySelector('#ai-content-current');
+    contentContainer.removeAttribute('id');
+
+    elements.stopBtn.classList.remove('hidden');
+    abortController = new AbortController();
+
+    let aiFullText = "";
+    contentContainer.innerHTML = '<span class="cursor-blink"></span>';
+
+  try {
+        // 动态获取当前用户浏览器的真实时间
+        const currentTime = new Date().toLocaleString('zh-CN', { 
+            year: 'numeric', month: 'long', day: 'numeric', 
+            weekday: 'long', hour: '2-digit', minute: '2-digit' 
+        });
+
+        // 构造一条系统预设消息，作为 AI 的“思想钢印”
+        const systemMessage = {
+            role: 'system',
+            content: `你是一个由阿里云百炼提供的 AI 助手。当前本地真实时间是：${currentTime}。请根据此时间回答用户关于时间的问题。`
+        };
+
+        const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: currentModel,
+                // 👇 【核心修复】：在聊天历史前面，强行塞入带有当前时间的 system 消息
+                messages: [systemMessage, ...chatHistory], 
+                stream: true
+            }),
+            signal: abortController.signal
+        });
+
+        if (!response.ok) throw new Error(`API 异常: ${response.status}`);
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split('\n');
+
+            for (const line of lines) {
+                if (line.startsWith('data:')) {
+                    const dataStr = line.slice(5).trim();
+                    // 【改动 4】处理结束信号与提取新字段
+                    if (dataStr === '[DONE]') continue; 
+                    if (dataStr === '') continue;
+                    
+                    try {
+                        const data = JSON.parse(dataStr);
+                        const newText = data.choices[0]?.delta?.content || '';
+                        if (newText) {
+                            aiFullText += newText;
+                            const parsedHTML = marked.parse(aiFullText);
+                            contentContainer.innerHTML = parsedHTML + '<span class="cursor-blink"></span>';
+                            addCopyButtons(contentContainer);
+                            scrollToBottom();
+                        }
+                    } catch (e) { console.error('解析 Chunk 出错', e); }
+                }
+            }
+        }
+    } catch (error) {
+        if (error.name === 'AbortError') {
+            aiFullText += '\n\n*(已手动停止生成)*';
+        } else {
+            aiFullText += `\n\n**请求失败:** ${error.message}`;
+        }
+        contentContainer.innerHTML = marked.parse(aiFullText);
+    } finally {
+        const cursor = contentContainer.querySelector('.cursor-blink');
+        if (cursor) cursor.remove();
+        
+        // 保存历史时，把 AI 的回复转回文本格式，节省上下文体积
+        chatHistory.push({ role: 'assistant', content: aiFullText });
+        elements.stopBtn.classList.add('hidden');
+        abortController = null;
+    }
+}
+
+// ================= 6. 辅助与工具函数 =================
+elements.sendBtn.addEventListener('click', sendMessage);
+
+elements.stopBtn.addEventListener('click', () => {
+    if (abortController) abortController.abort();
+});
+
+elements.clearChat.addEventListener('click', () => {
+    chatHistory = [];
+    elements.messagesArea.innerHTML = '';
+    elements.messagesArea.classList.add('hidden');
+    elements.welcomeArea.classList.remove('hidden');
+});
+
+function scrollToBottom() {
+    elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
+}
+
+function escapeHTML(str) {
+    return str.replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+    }[tag]));
+}
+
+function addCopyButtons(container) {
+    const preBlocks = container.querySelectorAll('pre');
+    preBlocks.forEach(pre => {
+        const codeElem = pre.querySelector('code');
+
+        // 👇 【核心修复】：如果这个代码块还没被高亮过，强制触发 highlight.js
+        if (codeElem && !codeElem.classList.contains('hljs')) {
+            // 这行代码会自动扫描里面的关键字，并贴上五颜六色的 CSS 类名
+            hljs.highlightElement(codeElem);
+        }
+
+        if (pre.querySelector('.code-header')) return; 
+
+        // 提取语言名称用于展示
+        const langClass = Array.from(codeElem.classList).find(c => c.startsWith('language-'));
+        const langName = langClass ? langClass.replace('language-', '') : 'plaintext';
+
+        const header = document.createElement('div');
+        header.className = 'code-header';
+        header.innerHTML = `
+            <span>${langName}</span>
+            <button class="copy-btn"><i class="fas fa-copy"></i> 复制</button>
+        `;
+        
+        pre.insertBefore(header, codeElem);
+
+        const copyBtn = header.querySelector('.copy-btn');
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(codeElem.innerText).then(() => {
+                const originalText = copyBtn.innerHTML;
+                copyBtn.innerHTML = '<i class="fas fa-check text-green-500"></i> 已复制';
+                setTimeout(() => copyBtn.innerHTML = originalText, 2000);
+            });
+        });
+    });
+}
+
+initTheme();
+    </script>
+</body>
+</html>

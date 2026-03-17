@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>待办事项清单 (完整功能版)</title>
+    <style>
+        /* 基础样式保持不变 */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, sans-serif; }
+        body { background-color: #6a88f2; min-height: 100vh; display: flex; justify-content: center; align-items: center; }
+        .todo-container { background-color: #ffffff; width: 400px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); padding: 24px; }
+        
+        /* 输入框 */
+        .input-wrapper { position: relative; margin-bottom: 16px; }
+        .input-wrapper::before { content: "≡"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #b0b0b0; font-size: 18px; }
+        .todo-input { width: 100%; padding: 10px 10px 10px 36px; border: 1px solid #6a88f2; border-radius: 4px; font-size: 14px; outline: none; transition: border-color 0.3s;}
+        .todo-input:focus { border-color: #4a77f5; box-shadow: 0 0 0 2px rgba(106, 136, 242, 0.2); }
+        
+        /* 过滤器和清空按钮 */
+        .filter-section { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid #f0f0f0; margin-bottom: 8px; }
+        .filters span { font-size: 14px; margin-right: 16px; cursor: pointer; color: #666; transition: color 0.3s;}
+        .filters span:hover { color: #333; }
+        .filters span.active { color: #6a88f2; font-weight: bold; }
+        .clear-btn { background-color: #4a77f5; color: white; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; transition: background 0.3s; }
+        .clear-btn:hover { background-color: #3562d4; }
+        .clear-btn:active { background-color: #284bad; }
+
+        /* 列表项 */
+        .todo-list { list-style: none; min-height: 150px;} /* 给个最小高度防止列表为空时太难看 */
+        .todo-item { display: flex; align-items: center; padding: 14px 0; border-bottom: 1px solid #f0f0f0; position: relative; }
+        .todo-item:last-child { border-bottom: none; }
+        .todo-checkbox { margin-right: 12px; width: 16px; height: 16px; cursor: pointer; }
+        .todo-text { font-size: 14px; color: #333; flex: 1; transition: color 0.3s; word-break: break-all; padding-right: 10px;}
+        
+        /* 已完成状态的文字样式 */
+        .todo-text.completed { text-decoration: line-through; color: #b0b0b0; }
+
+        /* 操作菜单 */
+        .more-btn { color: #999; cursor: pointer; font-weight: bold; letter-spacing: 2px; user-select: none; padding: 0 5px;}
+        .more-btn:hover { color: #333; }
+        .dropdown-menu { display: none; position: absolute; right: 0; top: 40px; background: white; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-radius: 4px; z-index: 10; width: 80px; padding: 8px 0; }
+        .dropdown-menu.show { display: block; }
+        .dropdown-item { padding: 6px 12px; font-size: 12px; color: #333; cursor: pointer; display: flex; align-items: center; }
+        .dropdown-item:hover { background-color: #f5f5f5; }
+        .dropdown-item span { margin-right: 6px; font-size: 14px; }
+        
+        /* 空状态提示 */
+        .empty-tip { text-align: center; color: #999; font-size: 14px; padding: 20px 0; display: none;}
+    </style>
+</head>
+<body>
+
+    <div class="todo-container">
+        <div class="input-wrapper">
+            <input type="text" id="taskInput" class="todo-input" placeholder="添加任务 (按回车保存)">
+        </div>
+
+        <div class="filter-section">
+            <div class="filters" id="filters">
+                <span class="active" data-filter="all">所有</span>
+                <span data-filter="active">进行中</span>
+                <span data-filter="completed">已完成</span>
+            </div>
+            <button class="clear-btn" id="clearBtn">清空</button>
+        </div>
+
+        <ul class="todo-list" id="todoList"></ul>
+        <div class="empty-tip" id="emptyTip">暂无任务</div>
+    </div>
+
+    <script>
+        // --- 1. 数据状态管理 ---
+        // 初始数据
+        let tasks = [
+            { id: 1, text: '吃饭', completed: false },
+            { id: 2, text: '睡觉', completed: false },
+            { id: 3, text: '打豆豆', completed: true }
+        ];
+        let currentFilter = 'all'; // 当前过滤器状态：'all', 'active', 'completed'
+        let editingId = null;      // 记录当前正在编辑的任务 ID
+        let activeMenuId = null;   // 记录当前打开了悬浮菜单的任务 ID
+
+        // 获取 DOM 元素
+        const taskInput = document.getElementById('taskInput');
+        const todoList = document.getElementById('todoList');
+        const filtersDiv = document.getElementById('filters');
+        const clearBtn = document.getElementById('clearBtn');
+        const emptyTip = document.getElementById('emptyTip');
+
+        // --- 2. 核心渲染函数 ---
+        function render() {
+            // 清空现有列表
+            todoList.innerHTML = '';
+            
+            // 根据过滤器筛选数据
+            let filteredTasks = tasks.filter(task => {
+                if (currentFilter === 'active') return !task.completed;
+                if (currentFilter === 'completed') return task.completed;
+                return true; // 'all' 状态
+            });
+
+            // 控制空状态提示
+            emptyTip.style.display = filteredTasks.length === 0 ? 'block' : 'none';
+
+            // 动态生成 DOM
+            filteredTasks.forEach(task => {
+                const li = document.createElement('li');
+                li.className = 'todo-item';
+                
+                // 使用模板字符串动态插入数据和绑定事件
+                li.innerHTML = `
+                    <input type="checkbox" class="todo-checkbox" ${task.completed ? 'checked' : ''} onclick="toggleStatus(${task.id})">
+                    <span class="todo-text ${task.completed ? 'completed' : ''}">${task.text}</span>
+                    
+                    <div class="more-btn" onclick="toggleMenu(event, ${task.id})">...</div>
+                    
+                    <div class="dropdown-menu ${activeMenuId === task.id ? 'show' : ''}">
+                        <div class="dropdown-item" onclick="startEdit(${task.id})"><span>✎</span> 编辑</div>
+                        <div class="dropdown-item" onclick="deleteTask(${task.id})"><span>🗑</span> 删除</div>
+                    </div>
+                `;
+                todoList.appendChild(li);
+            });
+        }
+
+        // --- 3. 各种交互操作 ---
+
+        // 添加或修改任务 (回车事件)
+        taskInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                const text = taskInput.value.trim();
+                if (!text) return; // 输入为空则不处理
+
+                if (editingId !== null) {
+                    // 如果正在编辑，则更新对应任务的文本
+                    const task = tasks.find(t => t.id === editingId);
+                    if (task) task.text = text;
+                    editingId = null; // 退出编辑状态
+                } else {
+                    // 如果不是编辑，则新增任务 (ID 使用当前时间戳保证唯一)
+                    tasks.unshift({ id: Date.now(), text: text, completed: false });
+                }
+                
+                taskInput.value = ''; // 清空输入框
+                render(); // 重新渲染列表
+            }
+        });
+
+        // 切换任务完成状态
+        window.toggleStatus = function(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                render();
+            }
+        }
+
+        // 切换悬浮菜单显示
+        window.toggleMenu = function(event, id) {
+            event.stopPropagation(); // 阻止事件冒泡
+            // 如果点击的是已经打开的菜单，则关闭它；否则打开点击的菜单
+            activeMenuId = activeMenuId === id ? null : id;
+            render();
+        }
+
+        // 点击页面空白处关闭悬浮菜单
+        document.addEventListener('click', function() {
+            if (activeMenuId !== null) {
+                activeMenuId = null;
+                render();
+            }
+        });
+
+        // 开始编辑
+        window.startEdit = function(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                taskInput.value = task.text; // 将文本填入输入框
+                editingId = id;              // 记录正在编辑的 ID
+                taskInput.focus();           // 让输入框获得焦点
+                activeMenuId = null;         // 关闭菜单
+                render();
+            }
+        }
+
+        // 删除任务
+        window.deleteTask = function(id) {
+            tasks = tasks.filter(t => t.id !== id); // 过滤掉被删除的任务
+            activeMenuId = null;
+            render();
+        }
+
+        // 清空所有任务
+        clearBtn.addEventListener('click', function() {
+            tasks = []; // 直接将数组清空
+            render();
+        });
+
+        // 切换分类 (所有/进行中/已完成)
+        filtersDiv.addEventListener('click', function(e) {
+            if (e.target.tagName === 'SPAN') {
+                // 移除所有 span 的 active 样式
+                Array.from(filtersDiv.children).forEach(span => span.classList.remove('active'));
+                // 给当前点击的 span 添加 active 样式
+                e.target.classList.add('active');
+                
+                // 更新当前的过滤器状态
+                currentFilter = e.target.getAttribute('data-filter');
+                render();
+            }
+        });
+
+        // --- 4. 初始化 ---
+        render(); // 页面加载时首次渲染
+    </script>
+</body>
+</html>
