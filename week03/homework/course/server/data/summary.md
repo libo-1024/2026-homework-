@@ -53,7 +53,7 @@ function App() {
 
 ## 附图
 
-![flower](assets/flower.png)
+![flower](/api/static/assets/flower.png)
 
 ---
 

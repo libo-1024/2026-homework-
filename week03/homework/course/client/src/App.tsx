@@ -26,7 +26,7 @@ function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           
-          {/* 这里预留后面要开发的页面路由 */}
+        
           <Route path="courses" element={<Course />} />
           <Route path="students" element={<Student />} />
           <Route path="summary" element={<Summary />} />

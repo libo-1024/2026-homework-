@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(), // 激活插件
+    
   ],
   server: {
     port: 5173,
