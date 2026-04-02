@@ -1,0 +1,185 @@
+/* 全局重置与基础样式 */
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: #f4f7f6;
+  color: #333;
+}
+
+.app-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+/* 卡片通用样式 */
+.card {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  width: 100%;
+  max-width: 600px;
+  padding: 30px;
+  box-sizing: border-box;
+}
+
+.center-content {
+  text-align: center;
+}
+
+/* 按钮通用样式 */
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  font-size: 16px;
+  transition: all 0.2s;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.primary-btn {
+  background-color: #5c7cfa;
+  color: white;
+  padding: 10px 24px;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background-color: #4c6ef5;
+}
+
+.large-btn {
+  font-size: 24px;
+  padding: 16px 40px;
+  letter-spacing: 2px;
+}
+
+.outline-btn {
+  background-color: transparent;
+  color: #5c7cfa;
+  border: 1px solid #5c7cfa;
+  padding: 10px 24px;
+  margin-left: 10px;
+}
+
+/* QuizScreen 专属样式 */
+.quiz-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #e9ecef;
+  padding-bottom: 15px;
+  margin-bottom: 20px;
+  position: relative;
+}
+
+/* 顶部蓝色小进度条装饰 */
+.quiz-header::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  height: 2px;
+  width: 30%;
+  background-color: #5c7cfa;
+}
+
+.quiz-title {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.timer {
+  background-color: #e5edf5;
+  padding: 6px 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: bold;
+}
+
+.timer-badge {
+  background-color: #343a40;
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.question-title {
+  margin-bottom: 20px;
+  font-size: 1.4rem;
+}
+
+.options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 30px;
+}
+
+.option-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 15px 20px;
+  background-color: #f8f9fa;
+  border: 1px solid #ced4da;
+  color: #495057;
+  font-size: 16px;
+}
+
+.option-btn:hover:not(.correct):not(.wrong) {
+  background-color: #e9ecef;
+}
+
+/* 动态对错样式 */
+.option-btn.correct {
+  background-color: #d3f9d8;
+  border-color: #b2f2bb;
+  color: #2b8a3e;
+}
+
+.option-btn.wrong {
+  background-color: #ffe3e3;
+  border-color: #ffc9c9;
+  color: #c92a2a;
+}
+
+.quiz-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #e9ecef;
+  padding-top: 15px;
+}
+
+.progress {
+  color: #868e96;
+  font-weight: bold;
+}
+
+/* ResultScreen 专属样式 */
+.crown-icon {
+  font-size: 80px;
+  margin-bottom: 10px;
+}
+
+.action-buttons {
+  margin-top: 30px;
+}
+
+/* 提交前的选中态样式：使用蓝色边框和背景，表示“已选择但未确认” */
+.option-btn.selected {
+  background-color: #e5edf5;
+  border-color: #5c7cfa;
+  color: #5c7cfa;
+  font-weight: bold;
+}
