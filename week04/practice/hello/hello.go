@@ -1,9 +1,12 @@
-package main // 声明包名
+package main
 
-import "fmt" // 导入格式化输出包
+import "fmt"
 
-// main 函数是程序执行的入口
 func main() {
-    // 打印my name 到控制台
-    fmt.Println("2023213144 李博")
+	var i int
+	if i == 0 {
+		fmt.Println("i is true")
+	} else {
+		fmt.Println("i is false")
+	}
 }
