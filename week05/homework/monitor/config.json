@@ -1,0 +1,11 @@
+[
+  {"name": "百度搜索", "protocol": "http", "addr": "https://www.baidu.com", "expect": "200 OK"},
+  {"name": "网易首页", "protocol": "http", "addr": "https://www.163.com", "expect": "200 OK"},
+  {"name": "GitHub", "protocol": "http", "addr": "https://github.com", "expect": "200 OK"},
+  {"name": "MySQL服务", "protocol": "tcp", "addr": "localhost:3306", "expect": "Connected", "retry_count": 2},
+  {"name": "本身SSH", "protocol": "tcp", "addr": "localhost:22", "expect": "Connected"},
+  {"name": "无效服务", "protocol": "http", "addr": "https://not-exist-domain-123.com", "expect": "200 OK", "retry_count": 1},
+  {"name": "B站 API", "protocol": "http", "addr": "https://api.bilibili.com/x/web-interface/nav", "expect": "200 OK"},
+  {"name": "Raw 文本文件", "protocol": "http", "addr": "https://raw.githubusercontent.com/gfwlist/gfwlist/master/gfwlist.txt", "expect": "Contains Go"},
+  {"name": "慢速响应模拟", "protocol": "http", "addr": "https://httpbin.org/delay/5", "expect": "200 OK", "retry_count": 3}
+]
