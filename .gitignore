@@ -5,6 +5,7 @@ Release/
 x64
 .vs
 *.exe
+*.log
 /test
 
 # !是不忽略的意思

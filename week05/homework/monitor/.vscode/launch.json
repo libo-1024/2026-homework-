@@ -1,0 +1,21 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Go Debug - 你的监控工具",
+            "type": "go",
+            "request": "launch",
+            "mode": "debug",
+            "program": "${workspaceFolder}/main.go",
+            "args": [
+                "-config", "config.json",
+                "-timeout", "3",
+                "-v"
+            ],
+            "env": {},
+            "cwd": "${workspaceFolder}",
+            "showLog": true,
+            "trace": "verbose"
+        }
+    ]
+}
