@@ -1,0 +1,6 @@
+# 忽略 SQLite 数据库文件
+*.db
+*.db-journal
+
+# 忽略用户上传的文件
+/uploads/
