@@ -102,4 +102,32 @@ func GetPhotos(c *gin.Context) {
 		"page":  page,
 		"size":  size,
 	})
+	
+}
+// controllers/photo.go
+func ViewPhoto(c *gin.Context) {
+    // 1. 获取请求的照片路径 (例如前端传参 ?path=/uploads/albums/1/123.jpg)
+    filePath := c.Query("path")
+    userID, _ := c.Get("userID")
+
+    // 2. 去数据库查询这张照片属于哪个相册，该相册的权限是什么
+    var photo models.Photo
+    if err := models.DB.Where("file_path = ?", filePath).First(&photo).Error; err != nil {
+        c.JSON(http.StatusNotFound, gin.H{"error": "照片不存在"})
+        return
+    }
+
+    var album models.Album
+    models.DB.First(&album, photo.AlbumID)
+
+    // 3. 核心权限校验（与之前浏览列表的逻辑一样）
+    if album.IsPublic == 0 && album.UserID != userID.(uint) {
+        c.JSON(http.StatusForbidden, gin.H{"error": "无权查看该私密照片"})
+        return
+    }
+
+    // 4. 鉴权通过，把本地文件流直接返回给前端
+    // 去掉开头的 "/"，转为相对物理路径
+    physicalPath := "." + filePath 
+    c.File(physicalPath) // 这个方法会自动设置 Content-Type 并传输文件
 }
