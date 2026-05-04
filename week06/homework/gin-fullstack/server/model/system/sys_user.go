@@ -34,7 +34,7 @@ type SysUser struct {
 	Enable        int            `json:"enable" gorm:"default:1;comment:用户是否被冻结 1正常 2冻结"`                                                    //用户是否被冻结 1正常 2冻结
 	OriginSetting common.JSONMap `json:"originSetting" form:"originSetting" gorm:"type:text;default:null;column:origin_setting;comment:配置;"` //配置
 
-	//2.1 加字段 model level
+	//2.1 加字段
 	LastLoginIp   string     `json:"lastLoginIp" gorm:"comment:登录IP"`
 	LastLoginTime *time.Time `json:"lastLoginTime" gorm:"comment:登录时间"`
 }

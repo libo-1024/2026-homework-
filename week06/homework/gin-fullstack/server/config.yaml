@@ -7,7 +7,7 @@ aliyun-oss:
     base-path: yourBasePath
 autocode:
     web: web/src
-    root: D:\桌面\libo\week06\homework\gin-vue-admin-main
+    root: D:\桌面\libo\week06\homework\gin-fullstack
     server: server
     module: github.com/flipped-aurora/gin-vue-admin/server
     ai-path: ""
@@ -84,7 +84,7 @@ hua-wei-obs:
     access-key: you-access-key
     secret-key: you-secret-key
 jwt:
-    signing-key: 14e73a48-817e-4ef2-89a8-10d98c1b730d
+    signing-key: e030970d-bd5b-454d-ac49-dc1ab1b87370
     expires-time: 7d
     buffer-time: 1d
     issuer: qmPlus
@@ -210,10 +210,10 @@ sqlite:
     prefix: ""
     port: ""
     config: ""
-    db-name: gva_0503
+    db-name: gva_0504
     username: ""
     password: ""
-    path: D:\桌面\libo\week06\homework\gin-vue-admin-main\server
+    path: .
     engine: ""
     log-mode: error
     max-idle-conns: 10
