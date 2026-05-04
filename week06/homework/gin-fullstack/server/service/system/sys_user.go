@@ -43,7 +43,8 @@ func (userService *UserService) Register(u system.SysUser) (userInter system.Sys
 // @description: 用户登录
 // @param: u *model.SysUser
 // @return: err error, userInter *model.SysUser
-// 2.2 负责更新数据库
+
+// 2.3 负责更新数据库
 func (userService *UserService) Login(u *system.SysUser) (userInter *system.SysUser, err error) {
 	if nil == global.GVA_DB {
 		return nil, fmt.Errorf("db not init")
@@ -57,17 +58,19 @@ func (userService *UserService) Login(u *system.SysUser) (userInter *system.SysU
 		}
 		MenuServiceApp.UserAuthorityDefaultRouter(&user)
 	}
-	
-		err = global.GVA_DB.Model(&system.SysUser{}).
-			Where("id = ?", user.ID).
-			Updates(map[string]interface{}{
-				"last_login_ip":   u.LastLoginIp,
-				"last_login_time": u.LastLoginTime,
-			}).Error
-		if err != nil {
-			return nil, err // 如果更新失败，返回错误
-		}
-	
+
+	err = global.GVA_DB.Model(&system.SysUser{}).
+		Where("id = ?", user.ID).
+		Updates(map[string]interface{}{
+			"last_login_ip":   u.LastLoginIp,
+			"last_login_time": u.LastLoginTime,
+		}).Error
+
+	fmt.Printf("【数据库更新成功】用户ID: %d, 新IP: %s, 新时间: %v\n", user.ID, u.LastLoginIp, u.LastLoginTime)
+	if err != nil {
+		return nil, err // 如果更新失败，返回错误
+	}
+
 	return &user, err
 }
 

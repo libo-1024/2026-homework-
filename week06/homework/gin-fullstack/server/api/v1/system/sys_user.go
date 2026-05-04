@@ -15,6 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
+	"fmt"
+	"os"
 )
 
 // Login
@@ -36,7 +38,14 @@ func (b *BaseApi) Login(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-
+     // ================= [追踪器 1：物理路径追踪] =================
+	pwd, _ := os.Getwd() // 获取 Go 程序当前运行的绝对路径
+	fmt.Println("\n-------------------- 🕵️‍♂️ 数据库物理追踪 --------------------")
+	fmt.Printf("【当前运行目录】: %s\n", pwd)
+	fmt.Printf("【配置中读取的数据库名称】: %s\n", global.GVA_CONFIG.Sqlite.Dbname)
+	fmt.Printf("【配置中读取的数据库路径】: %s\n", global.GVA_CONFIG.Sqlite.Path)
+	fmt.Println("---------------------------------------------------------")
+	// ========================================================
 	key := c.ClientIP()
 	// 判断验证码是否开启
 	openCaptcha := global.GVA_CONFIG.Captcha.OpenCaptcha               // 是否开启防爆次数
@@ -63,12 +72,23 @@ func (b *BaseApi) Login(c *gin.Context) {
 	}
 
 	u := &system.SysUser{Username: l.Username, Password: l.Password}
-	// 2.3截获并记录请求数据 ---
+	// 2.2截获并记录请求数据 ---
 	u.LastLoginIp = c.ClientIP() // Gin 框架特有的拿客户端 IP 的方法，相当于 Node.js 的 req.ip
 	now := time.Now()            // 获取当前服务器时间
 	u.LastLoginTime = &now       // 赋值进去
 	// ----------------------------------------------
 	user, err := userService.Login(u)
+	// ================= [追踪器 2：真实死因追踪] =================
+	if err != nil {
+		global.GVA_LOG.Error("登陆失败! 用户名不存在或者密码错误!", zap.Error(err))
+		
+		// 重点：把底层最真实的报错原因打印出来！到底是查不到，还是密码错？
+		fmt.Printf("\n🚨 【DEBUG-登录被拒真实原因】: 尝试登录账号 [%s], 底层报错 -> %v\n\n", l.Username, err)
+		
+		response.FailWithMessage("用户名不存在或者密码错误", c)
+		return
+	}
+	// ========================================================
 	if err != nil {
 		global.GVA_LOG.Error("登陆失败! 用户名不存在或者密码错误!", zap.Error(err))
 		// 验证码次数+1

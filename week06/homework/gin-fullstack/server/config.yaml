@@ -84,7 +84,7 @@ hua-wei-obs:
     access-key: you-access-key
     secret-key: you-secret-key
 jwt:
-    signing-key: f07866af-20b8-49b8-a47c-0dc0abc33cf3
+    signing-key: 14e73a48-817e-4ef2-89a8-10d98c1b730d
     expires-time: 7d
     buffer-time: 1d
     issuer: qmPlus
@@ -210,10 +210,10 @@ sqlite:
     prefix: ""
     port: ""
     config: ""
-    db-name: gva
+    db-name: gva_0503
     username: ""
     password: ""
-    path: ""
+    path: D:\桌面\libo\week06\homework\gin-vue-admin-main\server
     engine: ""
     log-mode: error
     max-idle-conns: 10

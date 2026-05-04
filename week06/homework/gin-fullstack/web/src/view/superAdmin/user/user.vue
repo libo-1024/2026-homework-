@@ -54,6 +54,31 @@
           min-width="180"
           prop="phone"
         />
+        <!--3.1增加列，绑定数据-->
+        <el-table-column 
+           align="left" 
+           label="登录IP" 
+           min-width="130"
+           prop="lastLoginIp">
+           <template #default="scope">
+           <el-tag v-if="scope.row.lastLoginIp" >{{ scope.row.lastLoginIp }}</el-tag>
+            <el-tag v-else type="info">无数据</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column 
+           align="left" 
+           label="登录时间" 
+           min-width="160">
+           <template #default="scope">
+                <el-tag v-if="scope.row.lastLoginTime && !scope.row.lastLoginTime.startsWith('0001')">
+                {{ formatLoginTime(scope.row.lastLoginTime) }}
+                </el-tag>
+                <el-tag v-else type="info">无数据</el-tag>
+
+          </template>
+        </el-table-column>
+
         <el-table-column
           align="left"
           label="邮箱"
@@ -597,6 +622,22 @@
       userInfo.value.headerImg = ''
       userInfo.value.authorityIds = []
     }
+  }
+  // 3.2格式化登录时间\
+  const formatLoginTime = (timeStr) => {
+   
+    //  转换为 JS 的 Date 对象
+    const date = new Date(timeStr)
+    
+    // 3 提取年月日时分，并用 padStart 补齐两位数 (例如 9 变成 09)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    const hours = String(date.getHours()).padStart(2, '0')
+    const minutes = String(date.getMinutes()).padStart(2, '0')
+    
+    //  拼接成任务要求的格式: YYYY-MM-DD HH:mm
+    return `${year}-${month}-${day} ${hours}:${minutes}`
   }
 </script>
 
