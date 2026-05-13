@@ -1,4 +1,4 @@
-version: '3.8'
+
 
 services:
   # 1. 数据库服务 (保持我们第一步写的样子)
@@ -15,8 +15,8 @@ services:
       - ./docs/init.sql:/docker-entrypoint-initdb.d/init.sql
       - db_data:/var/lib/mysql
     # 注意：这里我们注释掉 ports！为了安全，生产环境数据库不对外网暴露，只允许后端容器访问
-    ports:
-      - "3306:3306"
+     #ports:
+      #- "3306:3306"
     networks:
       - app_network
 
