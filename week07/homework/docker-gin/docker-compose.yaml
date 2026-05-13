@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # 1. 数据库服务 (保持我们第一步写的样子)
+  db:
+    image: mysql:8.0
+    container_name: english_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: english_learning_db
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD: app_password
+    volumes:
+      - ./docs/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - db_data:/var/lib/mysql
+    # 注意：这里我们注释掉 ports！为了安全，生产环境数据库不对外网暴露，只允许后端容器访问
+    ports:
+      - "3306:3306"
+    networks:
+      - app_network
+
+  # 2. Go 后端服务
+  backend:
+    build: 
+      context: ./backend  # 告诉 docker 去 ./backend 目录找 Dockerfile 编译
+    container_name: english_backend
+    restart: always
+    environment:
+      # 覆盖掉 .env 里的配置，让后端去连名为 "db" 的容器，而不是 localhost
+      - DB_HOST=db
+      - DB_USER=app_user
+      - DB_PASSWORD=app_password
+      - DB_PORT=3306
+      - DB_NAME=english_learning_db
+      # 注意：部署前一定要去填你的真实密钥！
+      - ALIYUN_API_KEY=sk-7a57420930ff408192b104bda424c23c
+    depends_on:
+      - db # 必须等 db 启动后再启动后端
+    networks:
+      - app_network
+    # 后端也不对外暴露端口，由 Nginx 统一转发
+
+  # 3. 前端 Nginx 服务
+  frontend:
+    build: 
+      context: ./frontend # 告诉 docker 去 ./frontend 找 Dockerfile
+    container_name: english_frontend
+    restart: always
+    ports:
+      - "80:80" # 全应用唯一对外的端口！宿主机 80 映射到容器 80
+    depends_on:
+      - backend # 依赖后端先启动
+    networks:
+      - app_network
+
+networks:
+  app_network:
+    driver: bridge
+
+volumes:
+  db_data:

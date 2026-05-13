@@ -1,0 +1,15 @@
+# 1. 忽略 Go 本地编译出的二进制产物 (假设你本地运行 go build 产生了 exe 或 server 文件)
+server
+*.exe
+
+# 2. 忽略开发工具和版本控制
+.git
+.gitignore
+.vscode
+
+# 3. 忽略本地环境变量文件 (极其重要！生产环境的变量应由 docker-compose 或 k8s 注入)
+.env
+
+# 4. 忽略可能产生的临时文件或日志
+*.log
+tmp/

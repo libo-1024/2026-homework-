@@ -1,0 +1,12 @@
+================ 监控检测汇总报告 ================
+总耗时: 36.4106146s (含1秒强制休眠)
+总探测节点: 9 | 成功: 4 | 失败: 5 | 成功率: 44.44%
+
+⚠️ 表现最差服务: 慢速响应模拟 (耗时: 6.0718865s)
+
+--- 详细失败列表 ---
+- MySQL服务 (localhost:3306): dial tcp [::1]:3306: connectex: No connection could be made because the target machine actively refused it.
+- 本身SSH (localhost:22): dial tcp [::1]:22: connectex: No connection could be made because the target machine actively refused it.
+- 无效服务 (https://not-exist-domain-123.com): Get "https://not-exist-domain-123.com": dial tcp: lookup not-exist-domain-123.com: no such host
+- 网易首页 (https://www.163.com): HTTP 403
+- Raw 文本文件 (https://raw.githubusercontent.com/gfwlist/gfwlist/master/gfwlist.txt): Get "https://raw.githubusercontent.com/gfwlist/gfwlist/master/gfwlist.txt": context deadline exceeded

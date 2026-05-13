@@ -5,7 +5,8 @@ Release/
 x64
 .vs
 *.exe
-*.log
+*.sock
+
 /test
 
 # !是不忽略的意思

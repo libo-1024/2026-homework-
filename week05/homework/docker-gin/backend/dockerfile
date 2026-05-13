@@ -1,0 +1,36 @@
+# ========== 阶段 1：编译环境 (Builder) ==========
+# 为什么需要这个阶段？我们需要 Go 环境来把源代码编译成二进制文件。
+FROM golang:alpine AS builder
+
+# 设置工作目录
+WORKDIR /app
+
+# 先拷贝 go.mod 和 go.sum 并下载依赖 (利用 Docker 缓存加速后续构建)
+# 这就像 Node.js 里先拷 package.json 执行 npm install
+COPY go.mod go.sum ./
+RUN go mod download
+
+# 拷贝所有后端源代码
+COPY . .
+
+# 编译 Go 项目为二进制文件，命名为 server
+# CGO_ENABLED=0 是为了保证编译出的文件完全静态链接，能跑在任何极简的 Linux 上
+RUN CGO_ENABLED=0 GOOS=linux go build -o server main.go
+
+# ========== 阶段 2：运行环境 (Runner) ==========
+# 为什么需要这个阶段？编译完后，Go 源码和庞大的 Go 环境都不需要了！
+# 我们只需要那个编译好的二进制文件。alpine 是一个只有 5MB 大小的极简 Linux。
+FROM alpine:latest
+
+WORKDIR /root/
+
+# 从 builder 阶段，把编译好的二进制文件拷贝过来
+COPY --from=builder /app/server .
+# 拷贝环境变量文件 (生产环境中通常直接通过 docker-compose 注入环境变量，这里作为保底)
+# COPY --from=builder /app/.env . 
+
+# 暴露 8080 端口
+EXPOSE 8080
+
+# 容器启动时执行我们的程序
+CMD ["./server"]

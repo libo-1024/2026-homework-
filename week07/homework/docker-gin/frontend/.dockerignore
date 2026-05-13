@@ -1,0 +1,18 @@
+# 1. 忽略庞大的 Node 依赖（核心！）
+node_modules
+npm-debug.log
+yarn-error.log
+
+# 2. 忽略本地已有的打包产物 (我们在容器里会自动运行 npm run build 生成新的)
+dist
+dist-ssr
+
+# 3. 忽略版本控制和开发环境配置文件
+.git
+.gitignore
+.vscode
+.env.local
+.env.development
+
+# 4. 忽略文档或说明 (不参与代码运行)
+README.md

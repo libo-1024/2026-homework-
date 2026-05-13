@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>文件共享平台</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; }
+        .upload-box { background: #f5f5f5; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: mt-20px; }
+        th, td { padding: 12px; border: 1px solid #ddd; text-align: left; }
+        th { background-color: #4CAF50; color: white; }
+        button { cursor: pointer; padding: 5px 10px; }
+        .delete-btn { background-color: #ff4d4f; color: white; border: none; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <h1>📁 文件共享平台</h1>
+
+    <div class="upload-box">
+        <h3>上传新文件</h3>
+        <input type="file" id="fileInput" multiple>
+        <button onclick="uploadFiles()">开始上传</button>
+        <p id="uploadStatus" style="color: green;"></p>
+    </div>
+
+    <h3>已上传文件列表</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>文件名</th>
+                <th>大小 (字节)</th>
+                <th>上传时间</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody id="fileTableBody">
+            </tbody>
+    </table>
+
+    <script>
+        // 核心配置：我们后端的地址
+        const API_BASE = '/api/file';
+
+        // 页面一加载，就去获取文件列表
+        window.onload = function() {
+            fetchFileList();
+        };
+
+        // 1. 获取并渲染文件列表 (对应 GET /api/file/list)
+        function fetchFileList() {
+            fetch(`${API_BASE}/list`)
+                .then(response => response.json())
+                .then(res => {
+                    const tbody = document.getElementById('fileTableBody');
+                    tbody.innerHTML = ''; // 清空旧数据
+                    
+                    if(res.data && res.data.length > 0) {
+                        res.data.forEach(file => {
+                            // 动态生成表格的每一行
+                            const tr = document.createElement('tr');
+                            tr.innerHTML = `
+                                <td>${file.ID}</td>
+                                <td>${file.FileName}</td>
+                                <td>${file.FileSize}</td>
+                                <td>${new Date(file.UploadTime).toLocaleString()}</td>
+                                <td><button class="delete-btn" onclick="deleteFile(${file.ID})">删除</button></td>
+                            `;
+                            tbody.appendChild(tr);
+                        });
+                    } else {
+                        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">暂无文件</td></tr>';
+                    }
+                })
+                .catch(err => console.error('获取列表失败:', err));
+        }
+
+        // 2. 上传文件 (对应 POST /api/file/upload)
+        function uploadFiles() {
+            const fileInput = document.getElementById('fileInput');
+            const statusText = document.getElementById('uploadStatus');
+            const files = fileInput.files;
+
+            if (files.length === 0) {
+                alert("请先选择文件！");
+                return;
+            }
+
+            statusText.innerText = "上传中...";
+
+            // 相当于 Postman 里的 form-data
+            const formData = new FormData();
+            for (let i = 0; i < files.length; i++) {
+                formData.append("files", files[i]); // 这里的 "files" 就是后端的 Key
+            }
+
+            fetch(`${API_BASE}/upload`, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(res => {
+                statusText.innerText = "上传成功！";
+                fileInput.value = ''; // 清空选择框
+                fetchFileList(); // 重新拉取最新的文件列表，刷新表格！
+            })
+            .catch(err => {
+                statusText.innerText = "上传失败！";
+                console.error(err);
+            });
+        }
+
+        // 3. 删除文件 (对应 POST /api/file/delete)
+        function deleteFile(id) {
+            if (!confirm(`确定要删除 ID 为 ${id} 的文件吗？`)) return;
+
+            const formData = new FormData();
+            formData.append("id", id); // 这里的 "id" 是后端的 Key
+
+            fetch(`${API_BASE}/delete`, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(res => {
+                alert("删除成功");
+                fetchFileList(); // 重新拉取列表，页面上的文件就消失了！
+            })
+            .catch(err => console.error('删除失败:', err));
+        }
+    </script>
+</body>
+</html>

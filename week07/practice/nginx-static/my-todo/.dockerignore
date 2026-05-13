@@ -1,0 +1,30 @@
+# 1. 依赖目录 (最重要的，必写！)
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 2. 本地构建产物 (防止把你本地的产物带入容器)
+dist
+dist-ssr
+build
+
+# 3. 环境变量文件 (安全第一！永远不要把本地私有配置打进镜像)
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# 4. 版本控制与项目元数据
+.git
+.gitignore
+README.md
+
+# 5. 编辑器或操作系统产生的垃圾文件
+.vscode
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj

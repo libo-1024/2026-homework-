@@ -1,0 +1,11 @@
+================ 监控检测汇总报告 ================
+总耗时: 7.6213485s (含1秒强制休眠)
+总探测节点: 9 | 成功: 5 | 失败: 4 | 成功率: 55.56%
+
+⚠️ 表现最差服务: 慢速响应模拟 (耗时: 6.6194357s)
+
+--- 详细失败列表 ---
+- 本身SSH (localhost:22): dial tcp [::1]:22: connectex: No connection could be made because the target machine actively refused it.
+- MySQL服务 (localhost:3306): dial tcp [::1]:3306: connectex: No connection could be made because the target machine actively refused it.
+- 无效服务 (https://not-exist-domain-123.com): Get "https://not-exist-domain-123.com": dial tcp: lookup not-exist-domain-123.com: no such host
+- 网易首页 (https://www.163.com): HTTP 403
