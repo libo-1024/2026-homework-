@@ -82,6 +82,7 @@ func CalculateHandler(c *gin.Context) {
 	var wg sync.WaitGroup
 	results := make(map[string][]string)
 	sums := make(map[string]int)
+	fileContents := make(map[string]string) // 新增：保存原始文件内容
 	var mu sync.Mutex
 
 	for _, fh := range fileHeaders {
@@ -106,11 +107,17 @@ func CalculateHandler(c *gin.Context) {
 			mu.Lock()
 			results[fh.Filename] = fileResults
 			sums[fh.Filename] = sum
+			fileContents[fh.Filename] = string(content) // 保存原始内容
 			mu.Unlock()
 		}(fh)
 	}
 
 	wg.Wait()
+
+	fmt.Printf("After Wait: results size=%d, fileContents size=%d\n", len(results), len(fileContents))
+	for k, v := range fileContents {
+		fmt.Printf("fileContents[%s] = %d bytes\n", k, len(v))
+	}
 
 	reqEnd := time.Now().UnixMilli()
 
@@ -144,9 +151,19 @@ func CalculateHandler(c *gin.Context) {
 	os.MkdirAll("results", os.ModePerm)
 
 	var resultContent strings.Builder
-	for _, name := range filenames {
-		fileContent, _ := os.ReadFile(filepath.Join(".", name))
-		lines := strings.Split(string(fileContent), "\n")
+	filenamesFromResults := make([]string, 0, len(results))
+	for name := range results {
+		filenamesFromResults = append(filenamesFromResults, name)
+	}
+	sort.Strings(filenamesFromResults)
+
+	for _, name := range filenamesFromResults {
+		fileContent, ok := fileContents[name]
+		if !ok || fileContent == "" {
+			fmt.Printf("Warning: fileContent not found for %s\n", name)
+			continue
+		}
+		lines := strings.Split(fileContent, "\n")
 		resultsForFile := results[name]
 		for i, line := range lines {
 			line = strings.TrimSpace(line)
@@ -159,12 +176,17 @@ func CalculateHandler(c *gin.Context) {
 		}
 	}
 
+	fmt.Printf("Result content length: %d\n", resultContent.Len())
+
 	os.WriteFile(resultFilePath, []byte(resultContent.String()), 0644)
 
 	go func() {
+		fmt.Printf("Starting report to remote...\n")
 		err := reportToRemote(username, uuid, reqStart, reqEnd, detailsStr, strings.Join(sumList, ","), totalCount, md5Str)
 		if err != nil {
 			fmt.Printf("Report failed: %v\n", err)
+		} else {
+			fmt.Printf("Report succeeded!\n")
 		}
 	}()
 
@@ -228,12 +250,16 @@ func DetailResultHandler(c *gin.Context) {
 }
 
 func reportToRemote(username, uuid string, reqStart, reqEnd int64, details, sumList string, totalCount int, md5 string) error {
+	fmt.Printf("reportToRemote called with: username=%s, uuid=%s\n", username, uuid)
+
 	err := godotenv.Load()
 	if err != nil {
-		return fmt.Errorf("failed to load env: %v", err)
+		fmt.Printf("Warning: failed to load env: %v\n", err)
 	}
 
 	reportURL := os.Getenv("REPORT_URL")
+	fmt.Printf("REPORT_URL: '%s'\n", reportURL)
+
 	if reportURL == "" {
 		return fmt.Errorf("REPORT_URL not set")
 	}
@@ -254,11 +280,26 @@ func reportToRemote(username, uuid string, reqStart, reqEnd int64, details, sumL
 		return fmt.Errorf("failed to marshal payload: %v", err)
 	}
 
-	resp, err := http.Post(reportURL, "application/json", strings.NewReader(string(jsonData)))
+	fmt.Printf("Sending report to %s...\n", reportURL)
+	fmt.Printf("Payload: %s\n", string(jsonData))
+
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+	}
+
+	resp, err := client.Post(reportURL, "application/json", strings.NewReader(string(jsonData)))
 	if err != nil {
 		return fmt.Errorf("failed to post: %v", err)
 	}
 	defer resp.Body.Close()
+
+	fmt.Printf("Response status: %d\n", resp.StatusCode)
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("failed to read response body: %v", err)
+	}
+	fmt.Printf("Response body: %s\n", string(body))
 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("report returned status %d", resp.StatusCode)
