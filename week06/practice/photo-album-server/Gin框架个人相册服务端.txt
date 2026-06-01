@@ -1,0 +1,566 @@
+===========================================
+FILE: go.mod
+===========================================
+module photo-album-server
+
+go 1.26.2
+
+require (
+	github.com/gin-gonic/gin v1.12.0
+	github.com/golang-jwt/jwt/v5 v5.3.1
+	golang.org/x/crypto v0.50.0
+	gorm.io/driver/sqlite v1.6.0
+	gorm.io/gorm v1.31.1
+)
+
+require (
+	github.com/bytedance/gopkg v0.1.4 // indirect
+	github.com/bytedance/sonic v1.15.0 // indirect
+	github.com/bytedance/sonic/loader v0.5.1 // indirect
+	github.com/cloudwego/base64x v0.1.6 // indirect
+	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
+	github.com/gin-contrib/sse v1.1.1 // indirect
+	github.com/glebarez/go-sqlite v1.21.2 // indirect
+	github.com/glebarez/sqlite v1.11.0 // indirect
+	github.com/go-playground/locales v0.14.1 // indirect
+	github.com/go-playground/universal-translator v0.18.1 // indirect
+	github.com/go-playground/validator/v10 v10.30.2 // indirect
+	github.com/goccy/go-json v0.10.6 // indirect
+	github.com/goccy/go-yaml v1.19.2 // indirect
+	github.com/google/uuid v1.3.0 // indirect
+	github.com/jinzhu/inflection v1.0.0 // indirect
+	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/json-iterator/go v1.1.12 // indirect
+	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+	github.com/leodido/go-urn v1.4.0 // indirect
+	github.com/mattn/go-isatty v0.0.21 // indirect
+	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
+	github.com/modern-go/reflect2 v1.0.2 // indirect
+	github.com/pelletier/go-toml/v2 v2.3.0 // indirect
+	github.com/quic-go/qpack v0.6.0 // indirect
+	github.com/quic-go/quic-go v0.59.0 // indirect
+	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
+	github.com/ugorji/go/codec v1.3.1 // indirect
+	go.mongodb.org/mongo-driver/v2 v2.5.1 // indirect
+	golang.org/x/arch v0.26.0 // indirect
+	golang.org/x/net v0.53.0 // indirect
+	golang.org/x/sys v0.43.0 // indirect
+	golang.org/x/text v0.36.0 // indirect
+	google.golang.org/protobuf v1.36.11 // indirect
+	modernc.org/libc v1.22.5 // indirect
+	modernc.org/mathutil v1.5.0 // indirect
+	modernc.org/memory v1.5.0 // indirect
+	modernc.org/sqlite v1.23.1 // indirect
+)
+
+===========================================
+FILE: main.go
+===========================================
+package main
+
+import (
+	"photo-album-server/controllers"
+	"photo-album-server/middlewares"
+	"photo-album-server/models"
+
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	models.InitDB()
+
+	r := gin.Default()
+
+	r.Static("/uploads/avatar", "./uploads/avatar")
+
+	v1 := r.Group("/api/v1")
+	{
+		v1.POST("/register", controllers.Register)
+		v1.POST("/login", controllers.Login)
+		v1.GET("/albums/public", controllers.GetPublicAlbums)
+
+		auth := v1.Group("")
+		auth.Use(middlewares.JWTAuth())
+		{
+			auth.POST("/albums", controllers.CreateAlbum)
+			auth.GET("/albums", controllers.GetMyAlbums)
+
+			auth.POST("/albums/:id/photos", controllers.UploadPhoto)
+			auth.GET("/albums/:id/photos", controllers.GetPhotos)
+            auth.GET("/photos/view", controllers.ViewPhoto)
+		}
+	}
+
+	r.Run(":8080")
+}
+
+===========================================
+FILE: controllers/album.go
+===========================================
+package controllers
+
+import (
+	"net/http"
+	"strconv"
+
+	"photo-album-server/models"
+
+	"github.com/gin-gonic/gin"
+)
+
+type AlbumPayload struct {
+	Name        string `json:"name" binding:"required"`
+	Description string `json:"description"`
+	IsPublic    int    `json:"is_public"`
+}
+
+func CreateAlbum(c *gin.Context) {
+	var payload AlbumPayload
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请求参数不正确"})
+		return
+	}
+
+	userID, _ := c.Get("userID")
+
+	album := models.Album{
+		UserID:      userID.(uint),
+		Name:        payload.Name,
+		Description: payload.Description,
+		IsPublic:    payload.IsPublic,
+	}
+
+	if err := models.DB.Create(&album).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建相册失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "相册创建成功", "data": album})
+}
+
+func GetMyAlbums(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
+	offset := (page - 1) * size
+
+	var albums []models.Album
+	var total int64
+
+	query := models.DB.Where("user_id = ?", userID)
+	query.Model(&models.Album{}).Count(&total)
+	query.Offset(offset).Limit(size).Order("created_at desc").Find(&albums)
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":  albums,
+		"total": total,
+		"page":  page,
+		"size":  size,
+	})
+}
+
+func GetPublicAlbums(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
+	offset := (page - 1) * size
+
+	var albums []models.Album
+	var total int64
+
+	query := models.DB.Where("is_public = ?", 1)
+	query.Model(&models.Album{}).Count(&total)
+	
+	query.Preload("User").Offset(offset).Limit(size).Order("created_at desc").Find(&albums)
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":  albums,
+		"total": total,
+		"page":  page,
+		"size":  size,
+	})
+}
+
+===========================================
+FILE: controllers/photo.go
+===========================================
+package controllers
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"photo-album-server/models"
+
+	"github.com/gin-gonic/gin"
+)
+
+func UploadPhoto(c *gin.Context) {
+	albumIDStr := c.Param("id")
+	albumID, _ := strconv.Atoi(albumIDStr)
+	userID, _ := c.Get("userID")
+
+	var album models.Album
+	if err := models.DB.First(&album, albumID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "相册不存在"})
+		return
+	}
+	if album.UserID != userID.(uint) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "越权操作：只能向自己的相册上传照片"})
+		return
+	}
+
+	file, err := c.FormFile("photo")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "必须上传照片文件"})
+		return
+	}
+
+	ext := strings.ToLower(filepath.Ext(file.Filename))
+	if ext != ".jpg" && ext != ".png" && ext != ".jpeg" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "仅支持 jpg/png 格式图片"})
+		return
+	}
+
+	newFileName := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+	uploadDir := fmt.Sprintf("uploads/albums/%d", albumID)
+	os.MkdirAll(uploadDir, os.ModePerm)
+	savePath := filepath.Join(uploadDir, newFileName)
+
+	if err := c.SaveUploadedFile(file, savePath); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "文件保存失败"})
+		return
+	}
+
+	photo := models.Photo{
+		AlbumID:  uint(albumID),
+		FilePath: "/" + filepath.ToSlash(savePath),
+		FileSize: file.Size,
+	}
+	models.DB.Create(&photo)
+
+	c.JSON(http.StatusOK, gin.H{"message": "上传成功", "data": photo})
+}
+
+func GetPhotos(c *gin.Context) {
+	albumID := c.Param("id")
+	userID, _ := c.Get("userID")
+
+	var album models.Album
+	if err := models.DB.First(&album, albumID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "相册不存在"})
+		return
+	}
+
+	if album.IsPublic == 0 && album.UserID != userID.(uint) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "无权访问他人私有相册"})
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
+	offset := (page - 1) * size
+
+	var photos []models.Photo
+	var total int64
+
+	query := models.DB.Where("album_id = ?", albumID)
+	query.Model(&models.Photo{}).Count(&total)
+	query.Offset(offset).Limit(size).Order("created_at desc").Find(&photos)
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":  photos,
+		"total": total,
+		"page":  page,
+		"size":  size,
+	})
+	
+}
+
+func ViewPhoto(c *gin.Context) {
+    filePath := c.Query("path")
+    userID, _ := c.Get("userID")
+
+    var photo models.Photo
+    if err := models.DB.Where("file_path = ?", filePath).First(&photo).Error; err != nil {
+        c.JSON(http.StatusNotFound, gin.H{"error": "照片不存在"})
+        return
+    }
+
+    var album models.Album
+    models.DB.First(&album, photo.AlbumID)
+
+    if album.IsPublic == 0 && album.UserID != userID.(uint) {
+        c.JSON(http.StatusForbidden, gin.H{"error": "无权查看该私密照片"})
+        return
+    }
+
+    physicalPath := "." + filePath 
+    c.File(physicalPath)
+}
+
+===========================================
+FILE: controllers/user.go
+===========================================
+package controllers
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"photo-album-server/models"
+	"photo-album-server/utils"
+
+	"github.com/gin-gonic/gin"
+)
+
+func Register(c *gin.Context) {
+	username := c.PostForm("username")
+	password := c.PostForm("password")
+	file, err := c.FormFile("avatar")
+
+	if username == "" || password == "" || err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名、密码或头像不可为空"})
+		return
+	}
+
+	ext := strings.ToLower(filepath.Ext(file.Filename))
+	if ext != ".jpg" && ext != ".png" && ext != ".jpeg" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "仅支持 jpg/png 格式图片"})
+		return
+	}
+
+	if file.Size > 5<<20 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "头像大小不能超过 5MB"})
+		return
+	}
+
+	newFileName := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+	uploadDir := "uploads/avatar"
+	os.MkdirAll(uploadDir, os.ModePerm)
+	savePath := filepath.Join(uploadDir, newFileName)
+
+	if err := c.SaveUploadedFile(file, savePath); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "头像保存失败"})
+		return
+	}
+
+	hashedPwd, _ := utils.HashPassword(password)
+	user := models.User{
+		Username:  username,
+		Password:  hashedPwd,
+		AvatarUrl: "/" + filepath.ToSlash(savePath),
+	}
+
+	if err := models.DB.Create(&user).Error; err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名已被注册"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "注册成功", "data": user})
+}
+
+type LoginPayload struct {
+	Username string `json:"username" form:"username" binding:"required"`
+	Password string `json:"password" form:"password" binding:"required"`
+}
+
+func Login(c *gin.Context) {
+	var payload LoginPayload
+	if err := c.ShouldBind(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数格式错误或缺失"})
+		return
+	}
+
+	var user models.User
+	if err := models.DB.Where("username = ?", payload.Username).First(&user).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "用户名或密码错误"})
+		return
+	}
+
+	if !utils.CheckPassword(payload.Password, user.Password) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "用户名或密码错误"})
+		return
+	}
+
+	token, err := utils.GenerateToken(user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Token生成失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "登录成功",
+		"token":   token,
+		"user":    user,
+	})
+}
+
+===========================================
+FILE: middlewares/jwt.go
+===========================================
+package middlewares
+
+import (
+	"net/http"
+	"strings"
+
+	"photo-album-server/utils"
+
+	"github.com/gin-gonic/gin"
+)
+
+func JWTAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "未登录或未提供Bearer Token"})
+			c.Abort()
+			return
+		}
+
+		tokenStr := authHeader[7:]
+		claims, err := utils.ParseToken(tokenStr)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Token无效或已过期"})
+			c.Abort()
+			return
+		}
+
+		c.Set("userID", claims.UserID)
+		c.Next()
+	}
+}
+
+===========================================
+FILE: models/db.go
+===========================================
+package models
+
+import (
+	"log"
+	"time"
+    "github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+var DB *gorm.DB
+
+type User struct {
+	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	Username  string    `gorm:"not null;unique" json:"username"`
+	Password  string    `gorm:"not null" json:"-"` 
+	AvatarUrl string    `json:"avatar_url"`
+	CreatedAt time.Time `gorm:"autoCreateTime" json:"created_at"`
+}
+
+type Album struct {
+	ID          uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID      uint      `gorm:"not null" json:"user_id"`
+	Name        string    `gorm:"not null" json:"name"`
+	Description string    `json:"description"`
+	IsPublic    int       `gorm:"default:0" json:"is_public"` 
+	CreatedAt   time.Time `gorm:"autoCreateTime" json:"created_at"`
+	User        User      `gorm:"foreignKey:UserID" json:"creator"`
+}
+
+type Photo struct {
+	ID        uint      `gorm:"primaryKey;autoIncrement" json:"id"`
+	AlbumID   uint      `gorm:"not null" json:"album_id"`
+	FilePath  string    `gorm:"not null" json:"file_path"`
+	FileSize  int64     `json:"file_size"`
+	CreatedAt time.Time `gorm:"autoCreateTime" json:"created_at"`
+}
+
+func InitDB() {
+	var err error
+	DB, err = gorm.Open(sqlite.Open("photo_album.db"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Info),
+	})
+	if err != nil {
+		log.Fatalf("连接数据库失败: %v", err)
+	}
+
+	err = DB.AutoMigrate(&User{}, &Album{}, &Photo{})
+	if err != nil {
+		log.Fatalf("数据库迁移失败: %v", err)
+	}
+	log.Println("数据库初始化与自动迁移成功")
+}
+
+===========================================
+FILE: utils/crypt.go
+===========================================
+package utils
+
+import "golang.org/x/crypto/bcrypt"
+
+func HashPassword(pwd string) (string, error) {
+	bytes, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
+	return string(bytes), err
+}
+
+func CheckPassword(pwd, hash string) bool {
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(pwd))
+	return err == nil
+}
+
+===========================================
+FILE: utils/jwt.go
+===========================================
+package utils
+
+import (
+	"errors"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+var secretKey = []byte("photo_album_secret_key_123")
+
+type Claims struct {
+	UserID uint `json:"user_id"`
+	jwt.RegisteredClaims
+}
+
+func GenerateToken(userID uint) (string, error) {
+	claims := Claims{
+		UserID: userID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer:    "photo-album-server",
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(secretKey)
+}
+
+func ParseToken(tokenStr string) (*Claims, error) {
+	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(token *jwt.Token) (interface{}, error) {
+		return secretKey, nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	if claims, ok := token.Claims.(*Claims); ok && token.Valid {
+		return claims, nil
+	}
+	return nil, errors.New("invalid token")
+}
+

@@ -1,0 +1,2784 @@
+================================================================================
+                        学生课程管理平台 - 完整项目源码
+================================================================================
+项目概述：
+  前端：React 19 + TypeScript + Ant Design 6 + Tailwind CSS + ECharts + React Router 7
+  后端：Koa 2 + SQLite (better-sqlite3) + JWT 认证
+  功能：登录认证、工作台数据可视化、课程管理(CRUD+状态切换)、学生管理(CRUD+选课)、
+        学习总结(Markdown渲染)
+
+项目结构：
+  course/
+  ├── .vscode/settings.json
+  ├── client/                    # 前端项目
+  │   ├── src/
+  │   │   ├── api/               # API 请求层
+  │   │   ├── layout/            # 布局组件
+  │   │   ├── pages/             # 页面组件
+  │   │   ├── App.tsx            # 根组件(路由)
+  │   │   ├── App.css
+  │   │   ├── index.css          # 全局样式+Tailwind+Markdown样式
+  │   │   └── main.tsx           # 入口文件
+  │   ├── index.html
+  │   ├── package.json
+  │   ├── vite.config.ts
+  │   └── ...配置文件
+  └── server/                    # 后端项目
+      ├── src/
+      │   ├── database/          # 数据库连接与初始化
+      │   ├── middleware/        # 认证中间件
+      │   ├── routes/            # 路由控制器
+      │   ├── utils/             # 工具函数
+      │   └── index.js           # 服务入口
+      ├── data/
+      │   └── summary.md         # 学习总结Markdown内容
+      ├── API.md                 # 接口文档
+      └── package.json
+
+================================================================================
+第一部分：前端 - client
+================================================================================
+
+================================================================
+文件：client/.gitignore
+================================================================
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+================================================================
+文件：client/index.html
+================================================================
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>client</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+================================================================
+文件：client/package.json
+================================================================
+{
+  "name": "client",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.1.1",
+    "antd": "^6.3.5",
+    "axios": "^1.14.0",
+    "echarts": "^6.0.0",
+    "echarts-for-react": "^3.0.6",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.13.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "@tailwindcss/postcss": "^4.2.2",
+    "@tailwindcss/vite": "^4.2.2",
+    "@types/node": "^24.12.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "@vitejs/plugin-react-swc": "^4.3.0",
+    "autoprefixer": "^10.4.27",
+    "eslint": "^9.39.4",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.4.0",
+    "postcss": "^8.5.8",
+    "tailwindcss": "^4.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.57.0",
+    "vite": "^8.0.1"
+  }
+}
+
+================================================================
+文件：client/vite.config.ts
+================================================================
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react-swc'
+import tailwindcss from '@tailwindcss/vite' 
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+  ],
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+      }
+    }
+  }
+})
+
+================================================================
+文件：client/tsconfig.json
+================================================================
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+
+================================================================
+文件：client/tsconfig.app.json
+================================================================
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "ES2023",
+    "useDefineForClassFields": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["src"]
+}
+
+================================================================
+文件：client/tsconfig.node.json
+================================================================
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["vite.config.ts"]
+}
+
+================================================================
+文件：client/tailwind.config.js
+================================================================
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: [
+    "./index.html",
+    "./src/**/*.{js,ts,jsx,tsx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        'ccnu-green': '#006633',
+      }
+    },
+  },
+  plugins: [],
+}
+
+================================================================
+文件：client/postcss.config.js
+================================================================
+export default {
+  plugins: {
+    '@tailwindcss/postcss': {},
+    autoprefixer: {},
+  },
+}
+
+================================================================
+文件：client/eslint.config.js
+================================================================
+import js from '@eslint/js'
+import globals from 'globals'
+import reactHooks from 'eslint-plugin-react-hooks'
+import reactRefresh from 'eslint-plugin-react-refresh'
+import tseslint from 'typescript-eslint'
+import { defineConfig, globalIgnores } from 'eslint/config'
+
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      js.configs.recommended,
+      tseslint.configs.recommended,
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite,
+    ],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: globals.browser,
+    },
+  },
+])
+
+================================================================
+文件：client/src/main.tsx
+================================================================
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from './App.tsx'
+import './index.css'
+import { ConfigProvider } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#006633' } }}>
+      <App />
+    </ConfigProvider>
+  </React.StrictMode>,
+)
+
+================================================================
+文件：client/src/App.tsx
+================================================================
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import Login from './pages/Login';
+import MainLayout from './layout/MainLayout';
+import Dashboard from './pages/Dashboard';
+import Course from './pages/Course';
+import Student from './pages/Student';
+import Summary from './pages/Summary';
+
+const RequireAuth = ({ children }: { children: React.ReactElement }) => {
+  const token = localStorage.getItem('token');
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+};
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/" element={<RequireAuth><MainLayout /></RequireAuth>}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="courses" element={<Course />} />
+          <Route path="students" element={<Student />} />
+          <Route path="summary" element={<Summary />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;
+
+================================================================
+文件：client/src/index.css
+================================================================
+@import "tailwindcss";
+
+@theme {
+  --color-ccnu-green: #006633;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f0f2f5;
+}
+
+.markdown-body {
+  @apply text-gray-800 leading-loose;
+}
+.markdown-body h1 {
+  @apply text-3xl font-bold mb-6 mt-8 text-red-600;
+}
+.markdown-body h2 {
+  @apply text-2xl font-bold mb-4 mt-6 text-gray-900 border-b pb-2;
+}
+.markdown-body h3 {
+  @apply text-xl font-bold mb-3 mt-5 text-gray-800;
+}
+.markdown-body p {
+  @apply mb-4;
+}
+.markdown-body ul {
+  @apply list-disc list-inside mb-4 pl-4;
+}
+.markdown-body ol {
+  @apply list-decimal list-inside mb-4 pl-4;
+}
+.markdown-body pre {
+  @apply bg-[#282c34] text-white p-4 rounded-lg overflow-x-auto mb-6 shadow-sm;
+}
+.markdown-body code {
+  @apply bg-gray-100 text-red-500 px-1.5 py-0.5 rounded text-sm font-mono;
+}
+.markdown-body pre code {
+  @apply bg-transparent text-gray-300 p-0 text-sm;
+}
+.markdown-body blockquote {
+  @apply border-l-4 border-gray-300 pl-4 text-gray-500 italic bg-gray-50 py-2 mb-4;
+}
+
+================================================================
+文件：client/src/App.css
+================================================================
+.counter {
+  font-size: 16px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 2px solid transparent;
+  transition: border-color 0.3s;
+  margin-bottom: 24px;
+  &:hover {
+    border-color: var(--accent-border);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+================================================================
+文件：client/src/api/request.ts
+================================================================
+import axios from 'axios';
+import { message } from 'antd';
+
+const request = axios.create({
+  baseURL: '/api',
+  timeout: 5000,
+});
+
+request.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+request.interceptors.response.use(
+  (response) => response.data,
+  (error) => {
+    if (error.response?.status === 401) {
+      message.error('登录已过期，请重新登录');
+    } else {
+      message.error(error.response?.data?.message || '网络请求错误');
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default request;
+
+================================================================
+文件：client/src/api/auth.ts
+================================================================
+import request from './request';
+
+export interface ApiResponse<T = any> {
+  code: number;
+  msg: string;
+  data: T;
+}
+
+export const login = (data: any) => {
+  return request.post<any, ApiResponse>('/auth/login', data);
+};
+
+================================================================
+文件：client/src/api/course.ts
+================================================================
+import request from './request';
+import type { ApiResponse } from './auth';
+
+export const getCourses = (params: any) => {
+  return request.get<any, ApiResponse>('/courses', { params });
+};
+
+export const getCategories = () => {
+  return request.get<any, ApiResponse>('/courses/categories');
+};
+
+export const createCourse = (data: any) => {
+  return request.post<any, ApiResponse>('/courses', data);
+};
+
+export const updateCourse = (id: number, data: any) => {
+  return request.put<any, ApiResponse>(`/courses/${id}`, data);
+};
+
+export const deleteCourse = (id: number) => {
+  return request.delete<any, ApiResponse>(`/courses/${id}`);
+};
+
+export const toggleCourseStatus = (id: number) => {
+  return request.patch<any, ApiResponse>(`/courses/${id}/status`);
+};
+
+================================================================
+文件：client/src/api/dashboard.ts
+================================================================
+import request from './request';
+import type { ApiResponse } from './auth';
+
+export const getDashboardData = () => {
+  return request.get<any, ApiResponse>('/dashboard');
+};
+
+================================================================
+文件：client/src/api/student.ts
+================================================================
+import request from './request';
+import type { ApiResponse } from './auth';
+
+export const getStudents = (params: any) => {
+  return request.get<any, ApiResponse>('/students', { params });
+};
+
+export const getClasses = () => {
+  return request.get<any, ApiResponse>('/students/classes');
+};
+
+export const getAllCoursesForSelect = () => {
+  return request.get<any, ApiResponse>('/courses', { params: { page: 1, pageSize: 1000 } });
+};
+
+export const createStudent = (data: any) => {
+  return request.post<any, ApiResponse>('/students', data);
+};
+
+export const updateStudent = (id: number, data: any) => {
+  return request.put<any, ApiResponse>(`/students/${id}`, data);
+};
+
+export const deleteStudent = (id: number) => {
+  return request.delete<any, ApiResponse>(`/students/${id}`);
+};
+
+================================================================
+文件：client/src/api/summary.ts
+================================================================
+import request from './request';
+import type { ApiResponse } from './auth';
+
+export const getSummary = () => {
+  return request.get<any, ApiResponse>('/summary');
+};
+
+================================================================
+文件：client/src/layout/MainLayout.tsx
+================================================================
+import { useState } from 'react';
+import { Layout, Menu, Dropdown, message } from 'antd'; 
+import { 
+  DashboardOutlined, 
+  BookOutlined, 
+  TeamOutlined, 
+  FileTextOutlined,
+  UserOutlined,
+  LogoutOutlined,
+  SwapOutlined
+} from '@ant-design/icons';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+
+const { Header, Sider, Content } = Layout;
+
+const MainLayout = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    message.success('已安全退出登录');
+    navigate('/login');
+  };
+
+  const handleRelogin = () => {
+    localStorage.removeItem('token'); 
+    message.info('请使用新账号重新登录');
+    navigate('/login');
+  };
+
+  const userMenuItems = [
+    {
+      key: 'relogin',
+      icon: <SwapOutlined />,
+      label: '重新登录',
+      onClick: handleRelogin,
+    },
+    {
+      type: 'divider' as const,
+    },
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: '退出登录',
+      danger: true, 
+      onClick: handleLogout,
+    },
+  ];
+
+  const menuItems = [
+    { key: '/dashboard', icon: <DashboardOutlined />, label: '工作台' },
+    { key: '/courses', icon: <BookOutlined />, label: '课程管理' },
+    { key: '/students', icon: <TeamOutlined />, label: '学生管理' },
+    { key: '/summary', icon: <FileTextOutlined />, label: '学习总结' },
+  ];
+
+  return (
+    <Layout className="min-h-screen">
+      <Sider 
+        collapsible 
+        collapsed={collapsed} 
+        onCollapse={(value) => setCollapsed(value)}
+        theme="light"
+        className="shadow-md z-10"
+      >
+        <div className="h-16 flex items-center justify-center font-bold text-lg text-ccnu-green border-b border-gray-100 whitespace-nowrap overflow-hidden">
+          {!collapsed ? '学习管理平台' : '平台'}
+        </div>
+        <Menu 
+          theme="light" 
+          mode="inline" 
+          selectedKeys={[location.pathname]} 
+          items={menuItems}
+          onClick={({ key }) => navigate(key)}
+          className="mt-2"
+        />
+      </Sider>
+
+      <Layout>
+        <Header 
+          className="flex justify-between items-center shadow-sm z-10"
+          style={{ background: '#fff', height: '64px', padding: '0 24px' }}
+        >
+          <div className="text-xl font-medium text-gray-800 leading-none">
+            {menuItems.find(item => item.key === location.pathname)?.label || ''}
+          </div>
+          <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" arrow>
+            <div className="cursor-pointer flex items-center gap-2 hover:bg-gray-100 px-3 py-1.5 rounded-full border border-gray-200 transition-all shadow-sm">
+              <div className="bg-ccnu-light w-8 h-8 rounded-full flex items-center justify-center">
+                <UserOutlined className="text-ccnu-green" />
+              </div>
+              <span className="text-gray-800 font-medium tracking-wide">管理员</span>
+            </div>
+          </Dropdown>
+        </Header>
+
+        <Content className="m-6 bg-transparent">
+          <Outlet />
+        </Content>
+      </Layout>
+    </Layout>
+  );
+};
+
+export default MainLayout;
+
+================================================================
+文件：client/src/pages/Login.tsx
+================================================================
+import { Form, Input, Button, message } from 'antd';
+import { UserOutlined, LockOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
+import { login } from '../api/auth';
+
+const Login = () => {
+  const navigate = useNavigate();
+  const [messageApi, contextHolder] = message.useMessage();
+
+  const onFinish = async (values: any) => {
+    try {
+      const res = await login(values);
+      if (res.code === 0) {
+        messageApi.success('登录成功！');
+        localStorage.setItem('token', res.data.token);
+        navigate('/dashboard'); 
+      } else {
+        messageApi.error(res.msg || '登录失败');
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-ccnu-light flex items-center justify-center">
+      {contextHolder}
+      <div className="bg-white p-8 rounded-lg shadow-md w-96 border border-gray-200">
+        <div className="flex flex-col items-center mb-8">
+          <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center border-2 border-gray-800 mb-4">
+            <UserOutlined className="text-3xl text-gray-700" />
+          </div>
+          <h1 className="text-2xl font-bold tracking-widest text-gray-800">在线学习管理平台</h1>
+        </div>
+
+        <Form
+          name="login"
+          onFinish={onFinish}
+          size="large"
+        >
+          <Form.Item
+            name="username"
+            rules={[{ required: true, message: '请输入用户名' }]}
+          >
+            <Input prefix={<UserOutlined className="text-gray-400" />} placeholder="请输入用户名" />
+          </Form.Item>
+
+          <Form.Item
+            name="password"
+            rules={[{ required: true, message: '请输入密码' }]}
+          >
+            <Input.Password prefix={<LockOutlined className="text-gray-400" />} placeholder="请输入密码" />
+          </Form.Item>
+
+          <Form.Item className="mt-6">
+            <Button type="primary" htmlType="submit" className="w-full bg-blue-100 text-gray-800 border-gray-800 hover:!bg-blue-200" style={{ borderColor: '#1f2937', color: '#1f2937'}}>
+              登录
+            </Button>
+          </Form.Item>
+        </Form>
+        
+        <div className="text-center text-gray-400 text-sm mt-4">
+          测试账号：admin / admin123
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Login;
+
+================================================================
+文件：client/src/pages/Dashboard.tsx
+================================================================
+import { useEffect, useState } from 'react';
+import { Card, Row, Col } from 'antd';
+import ReactECharts from 'echarts-for-react';
+import { getDashboardData } from '../api/dashboard';
+
+const Dashboard = () => {
+  const [data, setData] = useState<any>(null);
+
+  useEffect(() => {
+    getDashboardData().then((res) => {
+      if (res.code === 0) {
+        setData(res.data);
+      }
+    });
+  }, []);
+
+  if (!data) return <div className="p-8 text-center text-gray-500">加载中...</div>;
+
+  const { stats, charts } = data;
+
+  const barOption = {
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'category', data: charts.enrollment.map((item: any) => item.name), axisLabel: { interval: 0, rotate: 15 } },
+    yAxis: { type: 'value' },
+    series: [{ data: charts.enrollment.map((item: any) => item.value), type: 'bar', itemStyle: { color: '#93c5fd' }, barWidth: '40%' }]
+  };
+
+  const lineOption = {
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['学习人数', '学习时长(小时)'] },
+    xAxis: { type: 'category', data: charts.activity.map((item: any) => item.label) },
+    yAxis: { type: 'value' },
+    series: [
+      { name: '学习人数', type: 'line', data: charts.activity.map((item: any) => item.students), smooth: true, itemStyle: { color: '#3b82f6' } },
+      { name: '学习时长(小时)', type: 'line', data: charts.activity.map((item: any) => item.duration), smooth: true, itemStyle: { color: '#22c55e' } }
+    ]
+  };
+
+  const pieStatusOption = {
+    tooltip: { trigger: 'item' },
+    legend: { top: 'bottom' },
+    series: [{ type: 'pie', radius: '60%', data: charts.statusDist, emphasis: { itemStyle: { shadowBlur: 10, shadowOffsetX: 0, shadowColor: 'rgba(0, 0, 0, 0.5)' } } }]
+  };
+
+  const pieCategoryOption = {
+    tooltip: { trigger: 'item' },
+    legend: { top: 'bottom' },
+    series: [{ type: 'pie', radius: ['40%', '70%'], data: charts.categoryDist, itemStyle: { borderRadius: 5, borderColor: '#fff', borderWidth: 2 } }]
+  };
+
+  const statCards = [
+    { title: '课程总数', value: stats.totalCourses, sub: `已发布 ${stats.publishedCourses}`, color: 'border-l-blue-500' },
+    { title: '学生总数', value: stats.totalStudents, sub: `活跃 ${stats.activeStudents}`, color: 'border-l-purple-500' },
+    { title: '课程发布率', value: `${Math.round((stats.publishedCourses / stats.totalCourses) * 100)}%`, color: 'border-l-green-500' },
+    { title: '学生活跃率', value: `${Math.round((stats.activeStudents / stats.totalStudents) * 100)}%`, color: 'border-l-orange-500' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        {statCards.map((card, idx) => (
+          <div key={idx} className={`bg-white p-6 rounded-lg shadow-sm border-l-4 ${card.color} flex flex-col items-center justify-center`}>
+            <div className="text-gray-500 mb-2">{card.title}</div>
+            <div className="text-3xl font-bold mb-1">{card.value}</div>
+            {card.sub && <div className="text-xs text-gray-400">{card.sub}</div>}
+          </div>
+        ))}
+      </div>
+
+      <Row gutter={[24, 24]}>
+        <Col span={12}>
+          <Card title="课程选课人数 TOP 8" bordered={false} className="shadow-sm">
+            <ReactECharts option={barOption} style={{ height: 300 }} />
+          </Card>
+        </Col>
+        <Col span={12}>
+          <Card title="近 7 天学习活跃度" bordered={false} className="shadow-sm">
+            <ReactECharts option={lineOption} style={{ height: 300 }} />
+          </Card>
+        </Col>
+        <Col span={12}>
+          <Card title="学生状态分布" bordered={false} className="shadow-sm">
+            <ReactECharts option={pieStatusOption} style={{ height: 300 }} />
+          </Card>
+        </Col>
+        <Col span={12}>
+          <Card title="课程分类分布" bordered={false} className="shadow-sm">
+            <ReactECharts option={pieCategoryOption} style={{ height: 300 }} />
+          </Card>
+        </Col>
+      </Row>
+    </div>
+  );
+};
+
+export default Dashboard;
+
+================================================================
+文件：client/src/pages/Course.tsx
+================================================================
+import { useEffect, useState } from 'react';
+import { Table, Button, Input, Select, Space, Tag, Popconfirm, Modal, Form, InputNumber, message } from 'antd';
+import { SearchOutlined, PlusOutlined } from '@ant-design/icons';
+import { getCourses, getCategories, createCourse, updateCourse, deleteCourse, toggleCourseStatus } from '../api/course';
+
+const Course = () => {
+  const [data, setData] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [categories, setCategories] = useState<string[]>([]);
+  
+  const [queryParams, setQueryParams] = useState({
+    page: 1,
+    pageSize: 10,
+    keyword: '',
+    status: undefined,
+    category: undefined,
+    sortField: undefined,
+    sortOrder: undefined,
+  });
+
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [editingCourse, setEditingCourse] = useState<any>(null);
+  const [form] = Form.useForm();
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [queryParams]);
+
+  const fetchCategories = async () => {
+    const res = await getCategories();
+    if (res.code === 0) setCategories(res.data);
+  };
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const res = await getCourses(queryParams);
+      if (res.code === 0) {
+        setData(res.data.list);
+        setTotal(res.data.total);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTableChange = (pagination: any, _filters: any, sorter: any) => {
+    setQueryParams({
+      ...queryParams,
+      page: pagination.current,
+      pageSize: pagination.pageSize,
+      sortField: sorter.field,
+      sortOrder: sorter.order, 
+    });
+  };
+
+  const handleDelete = async (id: number) => {
+    const res = await deleteCourse(id);
+    if (res.code === 0) {
+      message.success('删除成功');
+      fetchData();
+    }
+  };
+
+  const handleToggleStatus = async (id: number) => {
+    const res = await toggleCourseStatus(id);
+    if (res.code === 0) {
+      message.success('状态切换成功');
+      fetchData();
+    }
+  };
+
+  const openModal = (record?: any) => {
+    setEditingCourse(record || null);
+    if (record) {
+      form.setFieldsValue(record);
+    } else {
+      form.resetFields();
+      form.setFieldsValue({ status: 'draft', lesson_count: 0 });
+    }
+    setIsModalVisible(true);
+  };
+
+  const handleModalOk = async () => {
+    try {
+      const values = await form.validateFields();
+      let res;
+      if (editingCourse) {
+        res = await updateCourse(editingCourse.id, values);
+      } else {
+        res = await createCourse(values);
+      }
+      
+      if (res.code === 0) {
+        message.success(editingCourse ? '更新成功' : '创建成功');
+        setIsModalVisible(false);
+        fetchData();
+      } else {
+        message.error(res.msg);
+      }
+    } catch (error) {
+      console.error('Validate Failed:', error);
+    }
+  };
+
+  const columns: any = [
+    { title: '课程名称', dataIndex: 'name', key: 'name' },
+    { title: '讲师', dataIndex: 'instructor', key: 'instructor' },
+    { 
+      title: '分类', 
+      dataIndex: 'category', 
+      key: 'category',
+      render: (text: string) => <Tag color="blue">{text}</Tag>
+    },
+    { title: '课时', dataIndex: 'lesson_count', key: 'lesson_count' },
+    { 
+      title: '选课人数', 
+      dataIndex: 'student_count', 
+      key: 'student_count', 
+      sorter: true
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: string) => (
+        <Tag color={status === 'published' ? 'green' : 'default'}>
+          {status === 'published' ? '已发布' : '草稿'}
+        </Tag>
+      )
+    },
+    {
+      title: '操作',
+      key: 'action',
+      render: (_: any, record: any) => (
+        <Space size="middle">
+          <a className="text-blue-500" onClick={() => openModal(record)}>编辑</a>
+          <Popconfirm 
+            title={`确定要${record.status === 'published' ? '下架' : '发布'}吗？`}
+            onConfirm={() => handleToggleStatus(record.id)}
+          >
+            <a className={record.status === 'published' ? 'text-gray-500' : 'text-green-600'}>
+              {record.status === 'published' ? '下架' : '发布'}
+            </a>
+          </Popconfirm>
+          <Popconfirm title="确定要删除此课程吗？" onConfirm={() => handleDelete(record.id)}>
+            <a className="text-red-500">删除</a>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <div className="bg-white p-6 rounded-lg shadow-sm">
+      <div className="flex justify-between mb-4">
+        <Space>
+          <Input 
+            placeholder="搜索课程名/讲师" 
+            prefix={<SearchOutlined className="text-gray-400" />}
+            value={queryParams.keyword}
+            onChange={e => setQueryParams({ ...queryParams, keyword: e.target.value })}
+            onPressEnter={fetchData}
+            className="w-64"
+          />
+          <Select 
+            placeholder="全部状态" 
+            allowClear
+            className="w-32"
+            value={queryParams.status}
+            onChange={val => setQueryParams({ ...queryParams, status: val })}
+            options={[
+              { value: 'published', label: '已发布' },
+              { value: 'draft', label: '草稿' }
+            ]}
+          />
+          <Select 
+            placeholder="全部分类" 
+            allowClear
+            className="w-32"
+            value={queryParams.category}
+            onChange={val => setQueryParams({ ...queryParams, category: val })}
+            options={categories.map(cat => ({ value: cat, label: cat }))}
+          />
+          <Button type="primary" onClick={() => setQueryParams({...queryParams, page: 1})}>搜索</Button>
+        </Space>
+        
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>
+          新增课程
+        </Button>
+      </div>
+
+      <Table 
+        columns={columns} 
+        dataSource={data} 
+        rowKey="id" 
+        loading={loading}
+        pagination={{ 
+          current: queryParams.page, 
+          pageSize: queryParams.pageSize, 
+          total: total,
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`
+        }}
+        onChange={handleTableChange}
+      />
+
+      <Modal 
+        title={editingCourse ? "编辑课程" : "新增课程"} 
+        open={isModalVisible} 
+        onOk={handleModalOk} 
+        onCancel={() => setIsModalVisible(false)}
+      >
+        <Form form={form} layout="vertical" className="mt-4">
+          <Form.Item name="name" label="课程名称" rules={[{ required: true, message: '请输入课程名称' }]}>
+            <Input placeholder="请输入课程名称" />
+          </Form.Item>
+          <Form.Item name="description" label="课程描述">
+            <Input.TextArea placeholder="请输入课程描述" rows={3} />
+          </Form.Item>
+          <div className="flex gap-4">
+            <Form.Item name="instructor" label="讲师" className="flex-1" rules={[{ required: true, message: '请输入讲师姓名' }]}>
+              <Input placeholder="请输入讲师" />
+            </Form.Item>
+            <Form.Item name="category" label="分类" className="flex-1" rules={[{ required: true, message: '请选择分类' }]}>
+              <Select 
+                placeholder="请选择" 
+                options={categories.map(cat => ({ value: cat, label: cat }))} 
+              />
+            </Form.Item>
+          </div>
+          <div className="flex gap-4">
+            <Form.Item name="lesson_count" label="课时数" className="flex-1">
+              <InputNumber min={0} className="w-full" />
+            </Form.Item>
+            <Form.Item name="status" label="状态" className="flex-1">
+              <Select 
+                options={[
+                  { value: 'draft', label: '草稿' },
+                  { value: 'published', label: '已发布' }
+                ]}
+              />
+            </Form.Item>
+          </div>
+        </Form>
+      </Modal>
+    </div>
+  );
+};
+
+export default Course;
+
+================================================================
+文件：client/src/pages/Student.tsx
+================================================================
+import { useEffect, useState } from 'react';
+import { Table, Button, Input, Select, Space, Tag, Popconfirm, Modal, Form, message, Checkbox } from 'antd';
+import { SearchOutlined, PlusOutlined } from '@ant-design/icons';
+import { getStudents, getClasses, createStudent, updateStudent, deleteStudent, getAllCoursesForSelect } from '../api/student';
+
+const Student = () => {
+  const [data, setData] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [classes, setClasses] = useState<string[]>([]);
+  const [courseOptions, setCourseOptions] = useState<{label: string, value: number}[]>([]);
+  
+  const [queryParams, setQueryParams] = useState({
+    page: 1,
+    pageSize: 10,
+    keyword: '',
+    className: undefined,
+    status: undefined,
+  });
+
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<any>(null);
+  const [form] = Form.useForm();
+
+  useEffect(() => {
+    fetchClassesAndCourses();
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [queryParams]);
+
+  const fetchClassesAndCourses = async () => {
+    const classRes = await getClasses();
+    if (classRes.code === 0) setClasses(classRes.data);
+
+    const courseRes = await getAllCoursesForSelect();
+    if (courseRes.code === 0) {
+      const options = courseRes.data.list.map((c: any) => ({ label: c.name, value: c.id }));
+      setCourseOptions(options);
+    }
+  };
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const res = await getStudents(queryParams);
+      if (res.code === 0) {
+        setData(res.data.list);
+        setTotal(res.data.total);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    const res = await deleteStudent(id);
+    if (res.code === 0) {
+      message.success('删除成功');
+      fetchData();
+    } else {
+      message.error(res.msg);
+    }
+  };
+
+  const openModal = (record?: any) => {
+    setEditingStudent(record || null);
+    if (record) {
+      form.setFieldsValue(record);
+    } else {
+      form.resetFields();
+      form.setFieldsValue({ status: 'active', course_ids: [] });
+    }
+    setIsModalVisible(true);
+  };
+
+  const handleModalOk = async () => {
+    try {
+      const values = await form.validateFields();
+      let res;
+      if (editingStudent) {
+        res = await updateStudent(editingStudent.id, values);
+      } else {
+        res = await createStudent(values);
+      }
+      
+      if (res.code === 0) {
+        message.success(editingStudent ? '更新成功' : '创建成功');
+        setIsModalVisible(false);
+        fetchData(); 
+      } else {
+        message.error(res.msg);
+      }
+    } catch (error) {
+      console.error('Validate Failed:', error);
+    }
+  };
+
+  const columns: any = [
+    { title: '姓名', dataIndex: 'name', key: 'name' },
+    { title: '学号', dataIndex: 'student_no', key: 'student_no' },
+    { 
+      title: '班级', 
+      dataIndex: 'class_name', 
+      key: 'class_name',
+      render: (text: string) => <Tag color="purple">{text}</Tag>
+    },
+    { 
+      title: '联系方式', 
+      key: 'contact',
+      render: (_: any, record: any) => (
+        <div className="text-sm">
+          <div>{record.phone}</div>
+          <div className="text-gray-400">{record.email}</div>
+        </div>
+      )
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: string) => (
+        <Tag color={status === 'active' ? 'green' : 'default'}>
+          {status === 'active' ? '活跃' : '非活跃'}
+        </Tag>
+      )
+    },
+    {
+      title: '操作',
+      key: 'action',
+      render: (_: any, record: any) => (
+        <Space size="middle">
+          <a className="text-blue-500" onClick={() => openModal(record)}>编辑</a>
+          <Popconfirm title="确定要删除此学生吗？" onConfirm={() => handleDelete(record.id)}>
+            <a className="text-red-500">删除</a>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <div className="bg-white p-6 rounded-lg shadow-sm">
+      <div className="flex justify-between mb-4">
+        <Space>
+          <Input 
+            placeholder="搜索姓名/学号" 
+            prefix={<SearchOutlined className="text-gray-400" />}
+            value={queryParams.keyword}
+            onChange={e => setQueryParams({ ...queryParams, keyword: e.target.value })}
+            onPressEnter={() => setQueryParams({...queryParams, page: 1})}
+            className="w-64"
+          />
+          <Select 
+            placeholder="全部班级" 
+            allowClear
+            className="w-32"
+            value={queryParams.className}
+            onChange={val => setQueryParams({ ...queryParams, className: val, page: 1 })}
+            options={classes.map(c => ({ label: c, value: c }))}
+          />
+          <Select 
+            placeholder="全部状态" 
+            allowClear
+            className="w-32"
+            value={queryParams.status}
+            onChange={val => setQueryParams({ ...queryParams, status: val, page: 1 })}
+            options={[
+              { value: 'active', label: '活跃' },
+              { value: 'inactive', label: '非活跃' }
+            ]}
+          />
+          <Button type="primary" onClick={() => setQueryParams({...queryParams, page: 1})}>搜索</Button>
+        </Space>
+        
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>
+          新增学生
+        </Button>
+      </div>
+
+      <Table 
+        columns={columns} 
+        dataSource={data} 
+        rowKey="id" 
+        loading={loading}
+        pagination={{ 
+          current: queryParams.page, 
+          pageSize: queryParams.pageSize, 
+          total: total,
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`
+        }}
+        onChange={(pagination) => setQueryParams({ ...queryParams, page: pagination.current || 1, pageSize: pagination.pageSize || 10 })}
+      />
+
+      <Modal 
+        title={editingStudent ? "编辑学生" : "新增学生"} 
+        open={isModalVisible} 
+        onOk={handleModalOk} 
+        onCancel={() => setIsModalVisible(false)}
+        destroyOnClose
+        width={600}
+      >
+        <Form form={form} layout="vertical" className="mt-4">
+          <div className="flex gap-4">
+            <Form.Item name="name" label="姓名" className="flex-1" rules={[{ required: true, message: '请输入姓名' }]}>
+              <Input placeholder="请输入姓名" />
+            </Form.Item>
+            <Form.Item name="student_no" label="学号" className="flex-1" rules={[{ required: true, message: '请输入学号' }]}>
+              <Input placeholder="请输入学号" />
+            </Form.Item>
+          </div>
+          <div className="flex gap-4">
+            <Form.Item name="class_name" label="班级" className="flex-1">
+              <Input placeholder="例如：前端2401班" />
+            </Form.Item>
+            <Form.Item name="status" label="状态" className="flex-1">
+              <Select options={[
+                { value: 'active', label: '活跃' },
+                { value: 'inactive', label: '非活跃' }
+              ]} />
+            </Form.Item>
+          </div>
+          <div className="flex gap-4">
+            <Form.Item name="phone" label="手机号" className="flex-1">
+              <Input placeholder="请输入手机号" />
+            </Form.Item>
+            <Form.Item name="email" label="邮箱" className="flex-1">
+              <Input placeholder="请输入邮箱" />
+            </Form.Item>
+          </div>
+          <Form.Item name="course_ids" label="选择课程">
+            <Checkbox.Group options={courseOptions} className="grid grid-cols-2 gap-2" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  );
+};
+
+export default Student;
+
+================================================================
+文件：client/src/pages/Summary.tsx
+================================================================
+import { useEffect, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import { Card, Spin } from 'antd';
+import { getSummary } from '../api/summary';
+
+const Summary = () => {
+  const [content, setContent] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchSummary = async () => {
+      try {
+        const res = await getSummary();
+        if (res.code === 0) {
+          setContent(res.data.content);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSummary();
+  }, []);
+
+  return (
+    <div className="bg-white p-6 rounded-lg shadow-sm min-h-[calc(100vh-8rem)]">
+      <h2 className="text-xl font-bold mb-6 border-b pb-4">学习总结</h2>
+      
+      {loading ? (
+        <div className="flex justify-center items-center h-64">
+          <Spin size="large" />
+        </div>
+      ) : (
+        <Card bordered={false} className="bg-gray-50 shadow-inner rounded-xl">
+          <div className="markdown-body">
+            <ReactMarkdown>{content}</ReactMarkdown>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+};
+
+export default Summary;
+
+
+================================================================================
+第二部分：后端 - server
+================================================================================
+
+================================================================
+文件：server/package.json
+================================================================
+{
+  "name": "homework-server",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "作业项目 - 服务端",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@koa/cors": "^5.0.0",
+    "@koa/router": "^13.1.0",
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.7.0",
+    "jsonwebtoken": "^9.0.2",
+    "koa": "^2.15.3",
+    "koa-bodyparser": "^4.4.1",
+    "koa-static": "^5.0.0",
+    "koa2-history-api-fallback": "^0.1.0"
+  }
+}
+
+================================================================
+文件：server/src/index.js
+================================================================
+import Koa from 'koa';
+import Router from '@koa/router';
+import cors from '@koa/cors';
+import bodyParser from 'koa-bodyparser';
+import { initDatabase } from './database/init.js';
+import authRoutes from './routes/auth.js';
+import dashboardRoutes from './routes/dashboard.js';
+import courseRoutes from './routes/courses.js';
+import studentRoutes from './routes/students.js';
+import summaryRoutes from './routes/summary.js';
+import staticRoutes from './routes/static.js';
+import serve from 'koa-static';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import historyApiFallback from 'koa2-history-api-fallback';
+
+const app = new Koa();
+const router = new Router();
+
+initDatabase();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+app.use(serve(path.join(__dirname, '../../client/dist')));
+app.use(historyApiFallback());
+app.use(cors({ credentials: true }));
+app.use(bodyParser());
+
+app.use(async (ctx, next) => {
+  try {
+    await next();
+  } catch (err) {
+    const status = err.status || 500;
+    ctx.status = status;
+    ctx.body = { code: status, msg: err.message || '服务器内部错误', data: null };
+    console.error(`[${new Date().toISOString()}] ${err.message}`);
+  }
+});
+
+router.use('/api/auth', authRoutes.routes());
+router.use('/api/dashboard', dashboardRoutes.routes());
+router.use('/api/courses', courseRoutes.routes());
+router.use('/api/students', studentRoutes.routes());
+router.use('/api/summary', summaryRoutes.routes());
+router.use('/api/static', staticRoutes.routes());
+
+app.use(router.routes());
+app.use(router.allowedMethods());
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`✅ 服务端已启动: http://localhost:${PORT}`);
+});
+
+================================================================
+文件：server/src/database/db.js
+================================================================
+import Database from 'better-sqlite3';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+const dbPath = join(__dirname, '../../data/homework.db');
+const db = new Database(dbPath);
+
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+export default db;
+
+================================================================
+文件：server/src/database/init.js
+================================================================
+import db from './db.js';
+import bcrypt from 'bcryptjs';
+
+export function initDatabase() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      password TEXT NOT NULL,
+      name TEXT NOT NULL,
+      role TEXT DEFAULT 'admin',
+      avatar TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS courses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      instructor TEXT DEFAULT '',
+      cover TEXT DEFAULT '',
+      category TEXT DEFAULT '',
+      status TEXT DEFAULT 'draft',
+      student_count INTEGER DEFAULT 0,
+      lesson_count INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      student_no TEXT UNIQUE NOT NULL,
+      class_name TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      status TEXT DEFAULT 'active',
+      course_ids TEXT DEFAULT '[]',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS learning_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER,
+      course_id INTEGER,
+      date TEXT NOT NULL,
+      duration INTEGER DEFAULT 0,
+      FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+      FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+  `);
+
+  seedData();
+}
+
+function seedData() {
+  const userCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+  if (userCount > 0) return;
+
+  const hashedPassword = bcrypt.hashSync('admin123', 10);
+  db.prepare(`
+    INSERT INTO users (username, password, name, role) VALUES (?, ?, ?, ?)
+  `).run('admin', hashedPassword, '管理员', 'admin');
+
+  const courses = [
+    { name: 'React 基础入门', description: '从零开始学习 React 框架，掌握组件化开发思想', instructor: '张老师', category: '前端开发', status: 'published', student_count: 32, lesson_count: 12 },
+    { name: 'Node.js 服务端开发', description: '学习 Node.js 构建高性能服务端应用', instructor: '李老师', category: '后端开发', status: 'published', student_count: 28, lesson_count: 10 },
+    { name: 'Vue 3 实战项目', description: '通过实际项目掌握 Vue 3 Composition API', instructor: '王老师', category: '前端开发', status: 'published', student_count: 45, lesson_count: 15 },
+    { name: 'TypeScript 高级编程', description: '深入理解 TypeScript 类型系统与高级特性', instructor: '赵老师', category: '前端开发', status: 'published', student_count: 20, lesson_count: 8 },
+    { name: 'MySQL 数据库设计', description: '数据库设计规范与 SQL 优化实践', instructor: '孙老师', category: '数据库', status: 'published', student_count: 18, lesson_count: 9 },
+    { name: 'Docker 容器化部署', description: '学习 Docker 容器技术与微服务部署', instructor: '周老师', category: '运维', status: 'draft', student_count: 0, lesson_count: 6 },
+    { name: 'Python 数据分析', description: '使用 Python 进行数据清洗、分析与可视化', instructor: '吴老师', category: '数据科学', status: 'published', student_count: 35, lesson_count: 11 },
+    { name: 'Git 版本控制', description: '掌握 Git 工作流与团队协作开发', instructor: '郑老师', category: '工具', status: 'published', student_count: 50, lesson_count: 7 },
+    { name: 'Webpack 工程化实践', description: '深入学习 Webpack 配置与前端工程化体系', instructor: '张老师', category: '前端开发', status: 'published', student_count: 22, lesson_count: 9 },
+    { name: 'Redis 缓存技术', description: '掌握 Redis 数据结构、持久化与分布式缓存方案', instructor: '李老师', category: '数据库', status: 'published', student_count: 15, lesson_count: 8 },
+    { name: 'Linux 运维基础', description: '学习 Linux 常用命令、Shell 脚本与服务器管理', instructor: '周老师', category: '运维', status: 'draft', student_count: 0, lesson_count: 10 },
+    { name: 'Jest 单元测试', description: '前端自动化测试框架 Jest 与 React Testing Library 实战', instructor: '赵老师', category: '前端开发', status: 'published', student_count: 12, lesson_count: 6 },
+    { name: 'MongoDB 入门到实战', description: '学习 NoSQL 数据库 MongoDB 的 CRUD 与聚合操作', instructor: '孙老师', category: '数据库', status: 'published', student_count: 25, lesson_count: 10 },
+  ];
+
+  const insertCourse = db.prepare(`
+    INSERT INTO courses (name, description, instructor, category, status, student_count, lesson_count)
+    VALUES (@name, @description, @instructor, @category, @status, @student_count, @lesson_count)
+  `);
+
+  for (const course of courses) {
+    insertCourse.run(course);
+  }
+
+  const classNames = ['前端2401班', '前端2402班', '后端2401班', '全栈2401班'];
+  const studentNames = [
+    '陈明远', '林小雨', '张伟杰', '刘思琪', '王大力',
+    '赵文静', '孙志强', '周小红', '吴建国', '郑美玲',
+    '黄志勇', '许晓峰', '何雨萱', '胡正阳', '高明月',
+    '马思远', '罗晓东', '梁静怡', '谢建华', '宋雅琴',
+  ];
+
+  const insertStudent = db.prepare(`
+    INSERT INTO students (name, student_no, class_name, phone, email, status, course_ids)
+    VALUES (@name, @student_no, @class_name, @phone, @email, @status, @course_ids)
+  `);
+
+  for (let i = 0; i < studentNames.length; i++) {
+    const courseCount = Math.floor(Math.random() * 3) + 1;
+    const courseIds = [];
+    while (courseIds.length < courseCount) {
+      const id = Math.floor(Math.random() * 12) + 1;
+      if (!courseIds.includes(id)) courseIds.push(id);
+    }
+
+    insertStudent.run({
+      name: studentNames[i],
+      student_no: `2024${String(i + 1).padStart(4, '0')}`,
+      class_name: classNames[i % classNames.length],
+      phone: `138${String(Math.floor(Math.random() * 100000000)).padStart(8, '0')}`,
+      email: `student${i + 1}@example.com`,
+      status: i < 18 ? 'active' : 'inactive',
+      course_ids: JSON.stringify(courseIds),
+    });
+  }
+
+  const insertRecord = db.prepare(`
+    INSERT INTO learning_records (student_id, course_id, date, duration)
+    VALUES (@student_id, @course_id, @date, @duration)
+  `);
+
+  const today = new Date();
+  for (let dayOffset = 6; dayOffset >= 0; dayOffset--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - dayOffset);
+    const dateStr = date.toISOString().split('T')[0];
+
+    const recordCount = Math.floor(Math.random() * 10) + 5;
+    for (let j = 0; j < recordCount; j++) {
+      insertRecord.run({
+        student_id: Math.floor(Math.random() * 20) + 1,
+        course_id: Math.floor(Math.random() * 12) + 1,
+        date: dateStr,
+        duration: Math.floor(Math.random() * 90) + 10,
+      });
+    }
+  }
+
+  console.log('Mock 数据初始化完成');
+}
+
+================================================================
+文件：server/src/middleware/auth.js
+================================================================
+import jwt from 'jsonwebtoken';
+
+const JWT_SECRET = 'homework_secret_key_2024';
+
+export { JWT_SECRET };
+
+export function authenticateToken(ctx, next) {
+  const authHeader = ctx.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) {
+    ctx.status = 401;
+    ctx.body = { code: 401, msg: '未提供认证令牌', data: null };
+    return;
+  }
+
+  try {
+    const user = jwt.verify(token, JWT_SECRET);
+    ctx.state.user = user;
+    return next();
+  } catch {
+    ctx.status = 401;
+    ctx.body = { code: 401, msg: '令牌无效或已过期', data: null };
+  }
+}
+
+================================================================
+文件：server/src/utils/response.js
+================================================================
+export function success(ctx, data = null, msg = 'success') {
+  ctx.body = { code: 0, msg, data };
+}
+
+export function fail(ctx, status, msg) {
+  ctx.status = status;
+  ctx.body = { code: status, msg, data: null };
+}
+
+================================================================
+文件：server/src/routes/auth.js
+================================================================
+import Router from '@koa/router';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import db from '../database/db.js';
+import { JWT_SECRET, authenticateToken } from '../middleware/auth.js';
+import { success, fail } from '../utils/response.js';
+
+const router = new Router();
+
+router.post('/login', async (ctx) => {
+  const { username, password } = ctx.request.body;
+
+  if (!username || !password) {
+    return fail(ctx, 400, '请输入用户名和密码');
+  }
+
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!user) {
+    return fail(ctx, 401, '用户名或密码错误');
+  }
+
+  const valid = bcrypt.compareSync(password, user.password);
+  if (!valid) {
+    return fail(ctx, 401, '用户名或密码错误');
+  }
+
+  const token = jwt.sign(
+    { id: user.id, username: user.username, role: user.role, name: user.name },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+
+  const { password: _, ...userInfo } = user;
+  success(ctx, { token, user: userInfo });
+});
+
+router.get('/me', authenticateToken, async (ctx) => {
+  const user = db.prepare('SELECT id, username, name, role, avatar, created_at FROM users WHERE id = ?').get(ctx.state.user.id);
+  if (!user) {
+    return fail(ctx, 404, '用户不存在');
+  }
+  success(ctx, user);
+});
+
+export default router;
+
+================================================================
+文件：server/src/routes/courses.js
+================================================================
+import Router from '@koa/router';
+import db from '../database/db.js';
+import { authenticateToken } from '../middleware/auth.js';
+import { success, fail } from '../utils/response.js';
+
+const router = new Router();
+
+router.get('/', authenticateToken, async (ctx) => {
+  const { keyword = '', status = '', category = '', page = 1, pageSize = 10, sortField = '', sortOrder = '' } = ctx.query;
+  const offset = (Number(page) - 1) * Number(pageSize);
+
+  let where = 'WHERE 1=1';
+  const params = [];
+
+  if (keyword) {
+    where += ' AND (name LIKE ? OR instructor LIKE ?)';
+    params.push(`%${keyword}%`, `%${keyword}%`);
+  }
+  if (status) {
+    where += ' AND status = ?';
+    params.push(status);
+  }
+  if (category) {
+    where += ' AND category = ?';
+    params.push(category);
+  }
+
+  const allowedSortFields = ['student_count', 'lesson_count', 'created_at', 'name'];
+  let orderBy = 'ORDER BY created_at DESC';
+  if (sortField && allowedSortFields.includes(sortField) && ['ascend', 'descend'].includes(sortOrder)) {
+    const dir = sortOrder === 'ascend' ? 'ASC' : 'DESC';
+    orderBy = `ORDER BY ${sortField} ${dir}`;
+  }
+
+  const total = db.prepare(`SELECT COUNT(*) as count FROM courses ${where}`).get(...params).count;
+  const list = db.prepare(`SELECT * FROM courses ${where} ${orderBy} LIMIT ? OFFSET ?`)
+    .all(...params, Number(pageSize), offset);
+
+  success(ctx, { list, total, page: Number(page), pageSize: Number(pageSize) });
+});
+
+router.get('/categories', authenticateToken, async (ctx) => {
+  const categories = db.prepare("SELECT DISTINCT category FROM courses WHERE category != '' ORDER BY category")
+    .all()
+    .map(r => r.category);
+  success(ctx, categories);
+});
+
+router.get('/:id', authenticateToken, async (ctx) => {
+  const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(ctx.params.id);
+  if (!course) {
+    return fail(ctx, 404, '课程不存在');
+  }
+  success(ctx, course);
+});
+
+router.post('/', authenticateToken, async (ctx) => {
+  const { name, description, instructor, category, status, lesson_count } = ctx.request.body;
+
+  if (!name) {
+    return fail(ctx, 400, '课程名称不能为空');
+  }
+
+  const result = db.prepare(`
+    INSERT INTO courses (name, description, instructor, category, status, lesson_count)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(name, description || '', instructor || '', category || '', status || 'draft', lesson_count || 0);
+
+  const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(result.lastInsertRowid);
+  ctx.status = 201;
+  success(ctx, course);
+});
+
+router.put('/:id', authenticateToken, async (ctx) => {
+  const existing = db.prepare('SELECT * FROM courses WHERE id = ?').get(ctx.params.id);
+  if (!existing) {
+    return fail(ctx, 404, '课程不存在');
+  }
+
+  const { name, description, instructor, category, status, lesson_count } = ctx.request.body;
+
+  db.prepare(`
+    UPDATE courses SET name = ?, description = ?, instructor = ?, category = ?, status = ?, lesson_count = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(
+    name ?? existing.name,
+    description ?? existing.description,
+    instructor ?? existing.instructor,
+    category ?? existing.category,
+    status ?? existing.status,
+    lesson_count ?? existing.lesson_count,
+    ctx.params.id
+  );
+
+  const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(ctx.params.id);
+  success(ctx, course);
+});
+
+router.delete('/:id', authenticateToken, async (ctx) => {
+  const existing = db.prepare('SELECT * FROM courses WHERE id = ?').get(ctx.params.id);
+  if (!existing) {
+    return fail(ctx, 404, '课程不存在');
+  }
+
+  db.prepare('DELETE FROM courses WHERE id = ?').run(ctx.params.id);
+  success(ctx, null, '删除成功');
+});
+
+router.patch('/:id/status', authenticateToken, async (ctx) => {
+  const existing = db.prepare('SELECT * FROM courses WHERE id = ?').get(ctx.params.id);
+  if (!existing) {
+    return fail(ctx, 404, '课程不存在');
+  }
+
+  const newStatus = existing.status === 'published' ? 'draft' : 'published';
+  db.prepare('UPDATE courses SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(newStatus, ctx.params.id);
+
+  const course = db.prepare('SELECT * FROM courses WHERE id = ?').get(ctx.params.id);
+  success(ctx, course);
+});
+
+export default router;
+
+================================================================
+文件：server/src/routes/dashboard.js
+================================================================
+import Router from '@koa/router';
+import db from '../database/db.js';
+import { authenticateToken } from '../middleware/auth.js';
+import { success } from '../utils/response.js';
+
+const router = new Router();
+
+router.get('/', authenticateToken, async (ctx) => {
+  const totalCourses = db.prepare('SELECT COUNT(*) as count FROM courses').get().count;
+  const publishedCourses = db.prepare("SELECT COUNT(*) as count FROM courses WHERE status = 'published'").get().count;
+  const totalStudents = db.prepare('SELECT COUNT(*) as count FROM students').get().count;
+  const activeStudents = db.prepare("SELECT COUNT(*) as count FROM students WHERE status = 'active'").get().count;
+
+  const enrollment = db.prepare(`
+    SELECT c.name, c.student_count as value
+    FROM courses c
+    WHERE c.status = 'published'
+    ORDER BY c.student_count DESC
+    LIMIT 8
+  `).all();
+
+  const today = new Date();
+  const activity = [];
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    const dateStr = date.toISOString().split('T')[0];
+
+    const record = db.prepare(`
+      SELECT COUNT(DISTINCT student_id) as students, COALESCE(SUM(duration), 0) as duration
+      FROM learning_records WHERE date = ?
+    `).get(dateStr);
+
+    const weekDays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    activity.push({
+      date: dateStr,
+      label: weekDays[date.getDay()],
+      students: record.students,
+      duration: Math.round(record.duration / 60),
+    });
+  }
+
+  const statusDist = [
+    { name: '活跃学生', value: activeStudents },
+    { name: '非活跃学生', value: totalStudents - activeStudents },
+  ];
+
+  const categoryDist = db.prepare(`
+    SELECT category as name, COUNT(*) as value FROM courses
+    WHERE category != '' GROUP BY category ORDER BY value DESC
+  `).all();
+
+  success(ctx, {
+    stats: {
+      totalCourses,
+      publishedCourses,
+      totalStudents,
+      activeStudents,
+    },
+    charts: {
+      enrollment,
+      activity,
+      statusDist,
+      categoryDist,
+    },
+  });
+});
+
+export default router;
+
+================================================================
+文件：server/src/routes/students.js
+================================================================
+import Router from '@koa/router';
+import db from '../database/db.js';
+import { authenticateToken } from '../middleware/auth.js';
+import { success, fail } from '../utils/response.js';
+
+const router = new Router();
+
+router.get('/', authenticateToken, async (ctx) => {
+  const { keyword = '', className = '', status = '', courseId = '', page = 1, pageSize = 10 } = ctx.query;
+  const offset = (Number(page) - 1) * Number(pageSize);
+
+  let where = 'WHERE 1=1';
+  const params = [];
+
+  if (keyword) {
+    where += ' AND (name LIKE ? OR student_no LIKE ?)';
+    params.push(`%${keyword}%`, `%${keyword}%`);
+  }
+  if (className) {
+    where += ' AND class_name = ?';
+    params.push(className);
+  }
+  if (status) {
+    where += ' AND status = ?';
+    params.push(status);
+  }
+
+  let rows = db.prepare(`SELECT * FROM students ${where} ORDER BY created_at DESC`).all(...params);
+
+  if (courseId) {
+    rows = rows.filter(s => {
+      const ids = JSON.parse(s.course_ids || '[]');
+      return ids.includes(Number(courseId));
+    });
+  }
+
+  const total = rows.length;
+  const list = rows.slice(offset, offset + Number(pageSize)).map(s => ({
+    ...s,
+    course_ids: JSON.parse(s.course_ids || '[]'),
+  }));
+
+  success(ctx, { list, total, page: Number(page), pageSize: Number(pageSize) });
+});
+
+router.get('/classes', authenticateToken, async (ctx) => {
+  const classes = db.prepare("SELECT DISTINCT class_name FROM students WHERE class_name != '' ORDER BY class_name")
+    .all()
+    .map(r => r.class_name);
+  success(ctx, classes);
+});
+
+router.get('/:id', authenticateToken, async (ctx) => {
+  const student = db.prepare('SELECT * FROM students WHERE id = ?').get(ctx.params.id);
+  if (!student) {
+    return fail(ctx, 404, '学生不存在');
+  }
+  student.course_ids = JSON.parse(student.course_ids || '[]');
+
+  const courses = db.prepare('SELECT id, name FROM courses').all();
+  const enrolledCourses = courses.filter(c => student.course_ids.includes(c.id));
+
+  success(ctx, { ...student, enrolledCourses });
+});
+
+// 实现创建学生接口 POST /
+router.post('/', authenticateToken, async (ctx) => {
+  const { name, student_no, class_name, phone, email, status, course_ids } = ctx.request.body;
+
+  // 1. 参数校验
+  if (!name || !student_no) {
+    return fail(ctx, 400, '学生姓名和学号不能为空');
+  }
+
+  // 2. 学号唯一性检查
+  const existing = db.prepare('SELECT id FROM students WHERE student_no = ?').get(student_no);
+  if (existing) {
+    return fail(ctx, 400, '该学号已存在');
+  }
+
+  // 3. 插入数据库 (注意将 course_ids 数组转为 JSON 字符串)
+  const idsString = JSON.stringify(course_ids || []);
+  const result = db.prepare(`
+    INSERT INTO students (name, student_no, class_name, phone, email, status, course_ids)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    name, 
+    student_no, 
+    class_name || '', 
+    phone || '', 
+    email || '', 
+    status || 'active', 
+    idsString
+  );
+
+  // 4. 更新选课计数
+  updateCourseCounts();
+
+  // 5. 返回创建后的数据
+  const student = db.prepare('SELECT * FROM students WHERE id = ?').get(result.lastInsertRowid);
+  student.course_ids = JSON.parse(student.course_ids || '[]');
+  
+  ctx.status = 201;
+  success(ctx, student);
+});
+
+
+// 实现更新学生接口 PUT /:id
+router.put('/:id', authenticateToken, async (ctx) => {
+  const id = ctx.params.id;
+  const { name, student_no, class_name, phone, email, status, course_ids } = ctx.request.body;
+
+  // 1. 检查学生是否存在
+  const existing = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+  if (!existing) {
+    return fail(ctx, 404, '学生不存在');
+  }
+
+  // 2. 学号唯一性校验 (如果是修改了学号，需确保新学号不和其他人重复)
+  if (student_no && student_no !== existing.student_no) {
+    const duplicate = db.prepare('SELECT id FROM students WHERE student_no = ?').get(student_no);
+    if (duplicate) {
+      return fail(ctx, 400, '该学号已存在');
+    }
+  }
+
+  // 3. 更新数据库
+  const newCourseIds = course_ids ? JSON.stringify(course_ids) : existing.course_ids;
+  
+  db.prepare(`
+    UPDATE students 
+    SET name = ?, student_no = ?, class_name = ?, phone = ?, email = ?, status = ?, course_ids = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(
+    name ?? existing.name,
+    student_no ?? existing.student_no,
+    class_name ?? existing.class_name,
+    phone ?? existing.phone,
+    email ?? existing.email,
+    status ?? existing.status,
+    newCourseIds,
+    id
+  );
+
+  // 4. 更新选课计数
+  updateCourseCounts();
+
+  // 5. 返回更新后的数据
+  const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+  student.course_ids = JSON.parse(student.course_ids || '[]');
+  success(ctx, student);
+});
+
+
+// 实现删除学生接口 DELETE /:id
+router.delete('/:id', authenticateToken, async (ctx) => {
+  const id = ctx.params.id;
+
+  // 1. 检查学生是否存在
+  const existing = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+  if (!existing) {
+    return fail(ctx, 404, '学生不存在');
+  }
+
+  // 2. 删除数据库记录
+  db.prepare('DELETE FROM students WHERE id = ?').run(id);
+
+  // 3. 更新选课计数
+  updateCourseCounts();
+
+  success(ctx, null, '删除成功');
+});
+
+function updateCourseCounts() {
+  const courses = db.prepare('SELECT id FROM courses').all();
+  const students = db.prepare('SELECT course_ids FROM students').all();
+
+  for (const course of courses) {
+    const count = students.filter(s => {
+      const ids = JSON.parse(s.course_ids || '[]');
+      return ids.includes(course.id);
+    }).length;
+    db.prepare('UPDATE courses SET student_count = ? WHERE id = ?').run(count, course.id);
+  }
+}
+
+export default router;
+
+================================================================
+文件：server/src/routes/summary.js
+================================================================
+import Router from '@koa/router';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+import { authenticateToken } from '../middleware/auth.js';
+import { success, fail } from '../utils/response.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+const router = new Router();
+
+router.get('/', authenticateToken, async (ctx) => {
+  try {
+    const mdPath = join(__dirname, '../../data/summary.md');
+    const content = readFileSync(mdPath, 'utf-8');
+    success(ctx, { content });
+  } catch {
+    fail(ctx, 500, '读取学习总结失败');
+  }
+});
+
+export default router;
+
+================================================================
+文件：server/src/routes/static.js
+================================================================
+import Router from '@koa/router';
+import { readFileSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join, extname, resolve, normalize } from 'path';
+import { fail } from '../utils/response.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+const DATA_ROOT = resolve(__dirname, '../../data');
+
+const MIME_TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+};
+
+const router = new Router();
+
+router.get('/(.*)', async (ctx) => {
+  const reqPath = ctx.params[0];
+  const filePath = normalize(join(DATA_ROOT, reqPath));
+
+  if (!filePath.startsWith(DATA_ROOT)) {
+    return fail(ctx, 400, '非法路径');
+  }
+
+  const ext = extname(filePath).toLowerCase();
+  const mime = MIME_TYPES[ext];
+  if (!mime) {
+    return fail(ctx, 403, '不支持的文件类型');
+  }
+
+  if (!existsSync(filePath)) {
+    return fail(ctx, 404, '文件不存在');
+  }
+
+  ctx.type = mime;
+  ctx.body = readFileSync(filePath);
+});
+
+export default router;
+
+================================================================
+文件：server/API.md
+================================================================
+# 接口文档
+
+> 基础地址：`http://localhost:3000`
+> 认证方式：除登录接口外，所有接口需在请求头中携带 `Authorization: Bearer <token>`
+
+## 统一响应格式
+
+所有 JSON 接口均采用以下统一格式返回：
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": ...
+}
+\`\`\`
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| code | number | 状态码，`0` 表示成功，非 `0` 为 HTTP 错误状态码 |
+| msg | string | 提示信息，成功时为 `"success"`，失败时为具体错误描述 |
+| data | any | 业务数据，失败时为 `null` |
+
+**错误响应示例**:
+
+\`\`\`json
+{
+  "code": 400,
+  "msg": "课程名称不能为空",
+  "data": null
+}
+\`\`\`
+
+---
+
+## 一、认证模块
+
+### 1.1 登录
+
+- **URL**: `POST /api/auth/login`
+- **请求体**:
+
+\`\`\`json
+{
+  "username": "admin",
+  "password": "admin123"
+}
+\`\`\`
+
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIs...",
+    "user": {
+      "id": 1,
+      "username": "admin",
+      "name": "管理员",
+      "role": "admin",
+      "avatar": "",
+      "created_at": "2024-01-01 00:00:00"
+    }
+  }
+}
+\`\`\`
+
+- **失败响应** (401):
+
+\`\`\`json
+{
+  "code": 401,
+  "msg": "用户名或密码错误",
+  "data": null
+}
+\`\`\`
+
+### 1.2 获取当前用户信息
+
+- **URL**: `GET /api/auth/me`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "id": 1,
+    "username": "admin",
+    "name": "管理员",
+    "role": "admin",
+    "avatar": "",
+    "created_at": "2024-01-01 00:00:00"
+  }
+}
+\`\`\`
+
+---
+
+## 二、工作台
+
+### 2.1 获取工作台数据
+
+- **URL**: `GET /api/dashboard`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "stats": {
+      "totalCourses": 8,
+      "publishedCourses": 7,
+      "totalStudents": 20,
+      "activeStudents": 18
+    },
+    "charts": {
+      "enrollment": [
+        { "name": "Git 版本控制", "value": 50 },
+        { "name": "Vue 3 实战项目", "value": 45 }
+      ],
+      "activity": [
+        { "date": "2024-03-01", "label": "周一", "students": 8, "duration": 12 },
+        { "date": "2024-03-02", "label": "周二", "students": 10, "duration": 15 }
+      ],
+      "statusDist": [
+        { "name": "活跃学生", "value": 18 },
+        { "name": "非活跃学生", "value": 2 }
+      ],
+      "categoryDist": [
+        { "name": "前端开发", "value": 3 },
+        { "name": "后端开发", "value": 1 }
+      ]
+    }
+  }
+}
+\`\`\`
+
+**字段说明**:
+- `stats` — 统计概览
+  - `totalCourses` — 课程总数
+  - `publishedCourses` — 已发布课程数
+  - `totalStudents` — 学生总数
+  - `activeStudents` — 活跃学生数
+- `charts.enrollment` — 课程选课人数（柱状图）
+- `charts.activity` — 近 7 天学习活跃度（折线图）
+  - `students` — 当天学习人数
+  - `duration` — 当天总学习时长（小时）
+- `charts.statusDist` — 学生状态分布（饼图）
+- `charts.categoryDist` — 课程分类分布（饼图）
+
+---
+
+## 三、课程管理
+
+### 3.1 获取课程列表
+
+- **URL**: `GET /api/courses`
+- **查询参数**:
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| keyword | string | 否 | 搜索关键字（课程名/讲师） |
+| status | string | 否 | 状态筛选：`published` / `draft` |
+| category | string | 否 | 分类筛选 |
+| sortField | string | 否 | 排序字段，可选值：`student_count` / `lesson_count` / `created_at` / `name` |
+| sortOrder | string | 否 | 排序方向：`ascend`（升序） / `descend`（降序） |
+| page | number | 否 | 页码，默认 1 |
+| pageSize | number | 否 | 每页数量，默认 10 |
+
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "list": [
+      {
+        "id": 1,
+        "name": "React 基础入门",
+        "description": "从零开始学习 React 框架...",
+        "instructor": "张老师",
+        "cover": "",
+        "category": "前端开发",
+        "status": "published",
+        "student_count": 32,
+        "lesson_count": 12,
+        "created_at": "2024-01-01 00:00:00",
+        "updated_at": "2024-01-01 00:00:00"
+      }
+    ],
+    "total": 8,
+    "page": 1,
+    "pageSize": 10
+  }
+}
+\`\`\`
+
+### 3.2 获取课程分类列表
+
+- **URL**: `GET /api/courses/categories`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": ["前端开发", "后端开发", "数据库", "数据科学", "工具", "运维"]
+}
+\`\`\`
+
+### 3.3 获取课程详情
+
+- **URL**: `GET /api/courses/:id`
+- **成功响应** (200): `data` 结构同列表项
+
+### 3.4 创建课程
+
+- **URL**: `POST /api/courses`
+- **请求体**:
+
+\`\`\`json
+{
+  "name": "课程名称",
+  "description": "课程描述",
+  "instructor": "讲师名",
+  "category": "前端开发",
+  "status": "draft",
+  "lesson_count": 10
+}
+\`\`\`
+
+- **成功响应** (201): `data` 为创建的课程对象
+
+### 3.5 更新课程
+
+- **URL**: `PUT /api/courses/:id`
+- **请求体**: 同创建，所有字段可选
+- **成功响应** (200): `data` 为更新后的课程对象
+
+### 3.6 删除课程
+
+- **URL**: `DELETE /api/courses/:id`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "删除成功",
+  "data": null
+}
+\`\`\`
+
+### 3.7 切换课程状态
+
+- **URL**: `PATCH /api/courses/:id/status`
+- **说明**: 在 `published` 和 `draft` 之间切换
+- **成功响应** (200): `data` 为更新后的课程对象
+
+---
+
+## 四、学生管理
+
+### 4.1 获取学生列表
+
+- **URL**: `GET /api/students`
+- **查询参数**:
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| keyword | string | 否 | 搜索关键字（姓名/学号） |
+| className | string | 否 | 班级筛选 |
+| status | string | 否 | 状态：`active` / `inactive` |
+| courseId | number | 否 | 按选课筛选 |
+| page | number | 否 | 页码，默认 1 |
+| pageSize | number | 否 | 每页数量，默认 10 |
+
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "list": [
+      {
+        "id": 1,
+        "name": "陈明远",
+        "student_no": "20240001",
+        "class_name": "前端2401班",
+        "phone": "13800000001",
+        "email": "student1@example.com",
+        "status": "active",
+        "course_ids": [1, 3, 5],
+        "created_at": "2024-01-01 00:00:00",
+        "updated_at": "2024-01-01 00:00:00"
+      }
+    ],
+    "total": 20,
+    "page": 1,
+    "pageSize": 10
+  }
+}
+\`\`\`
+
+### 4.2 获取班级列表
+
+- **URL**: `GET /api/students/classes`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": ["前端2401班", "前端2402班", "后端2401班", "全栈2401班"]
+}
+\`\`\`
+
+### 4.3 获取学生详情
+
+- **URL**: `GET /api/students/:id`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "id": 1,
+    "name": "陈明远",
+    "student_no": "20240001",
+    "class_name": "前端2401班",
+    "phone": "13800000001",
+    "email": "student1@example.com",
+    "status": "active",
+    "course_ids": [1, 3, 5],
+    "enrolledCourses": [
+      { "id": 1, "name": "React 基础入门" },
+      { "id": 3, "name": "Vue 3 实战项目" },
+      { "id": 5, "name": "MySQL 数据库设计" }
+    ],
+    "created_at": "2024-01-01 00:00:00",
+    "updated_at": "2024-01-01 00:00:00"
+  }
+}
+\`\`\`
+
+### 4.4 创建学生
+
+- **URL**: `POST /api/students`
+- **请求体**:
+
+\`\`\`json
+{
+  "name": "学生姓名",
+  "student_no": "20240021",
+  "class_name": "前端2401班",
+  "phone": "13800000000",
+  "email": "student@example.com",
+  "status": "active",
+  "course_ids": [1, 2]
+}
+\`\`\`
+
+- **成功响应** (201): `data` 为创建的学生对象
+
+### 4.5 更新学生
+
+- **URL**: `PUT /api/students/:id`
+- **请求体**: 同创建，所有字段可选
+- **成功响应** (200): `data` 为更新后的学生对象
+
+### 4.6 删除学生
+
+- **URL**: `DELETE /api/students/:id`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "删除成功",
+  "data": null
+}
+\`\`\`
+
+---
+
+## 五、学习总结
+
+### 5.1 获取学习总结内容
+
+- **URL**: `GET /api/summary`
+- **成功响应** (200):
+
+\`\`\`json
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "content": "# 前端开发学习总结\n\n## 一、React 基础\n..."
+  }
+}
+\`\`\`
+
+- **说明**: 返回 Markdown 格式的文本内容，前端需解析并渲染
+
+---
+
+## 六、静态资源
+
+### 6.1 获取静态文件
+
+- **URL**: `GET /api/static/:path`
+- **认证**: 无需认证
+- **说明**: 返回 `server/data/` 目录下的静态资源文件，支持子目录路径。主要用于学习总结中 Markdown 引用的图片。
+- **支持的文件类型**: `.png`、`.jpg`、`.jpeg`、`.gif`、`.webp`、`.svg`
+- **示例**: `GET /api/static/assets/flower.png`
+- **成功响应** (200): 返回对应 MIME 类型的文件内容（二进制，不使用统一 JSON 格式）
+- **失败响应**:
+
+| 状态码 | 响应示例 |
+|--------|---------|
+| 400 | `{ "code": 400, "msg": "非法路径", "data": null }` |
+| 403 | `{ "code": 403, "msg": "不支持的文件类型", "data": null }` |
+| 404 | `{ "code": 404, "msg": "文件不存在", "data": null }` |
+
+---
+
+## 通用错误响应
+
+| 状态码 | 说明 |
+|--------|------|
+| 400 | 请求参数错误 |
+| 401 | 未认证或令牌过期 |
+| 404 | 资源不存在 |
+| 500 | 服务器内部错误 |
+
+错误响应格式:
+
+\`\`\`json
+{
+  "code": 400,
+  "msg": "错误描述信息",
+  "data": null
+}
+\`\`\`
+
+================================================================
+文件：server/data/summary.md
+================================================================
+#  前端学习总结
+
+## 一、前端基础
+
+### 1.1 HTML+CSS+JS
+
+- 一个页面：`html`负责骨架，`css`负责样式，`js`负责逻辑功能。
+
+- 盒模型：每一个元素都是盒子， content --> padding --> border --> margin 。
+
+- Tailwind CSS ：是原子化CSS框架，可以在html写类名代替手写style。
+
+- DOM：文件对象模型，浏览器将HTML解析为一套树形对象模型，方便给JS获取、修改、删除元素等。
+
+### 1.2 事件
+
+- 事件：用户与浏览器页面交互触发的信号，JS监听执行对应的逻辑，实现交互。三要素：事件源 + 事件类型+处理函数 。
+- 事件流：事件在 DOM 树中的传递过程，分为捕获、目标、冒泡三个阶段。
+- 事件委托：利用事件冒泡机制，将事件监听绑定在父元素上，统一处理子元素触发的事件，减少事件绑定数量。
+- 闭包：函数嵌套，内层函数访问了外层函数的局部变量，外层函数执行完变量不销毁。用处：私有变量，只能通过提供的方法改；保存状态，执行完/刷新不丢useState();定时器保存变量。
+
+       
+
+## 二、Node与前端工程化
+
+### 2.1 AJAX 局部更新
+
+\`\`\`js
+// 1. 创建 AJAX 对象
+const xhr = new XMLHttpRequest();
+// 2. 指定请求地址和请求方式
+xhr.open("get", "http://localhost:3000/responseData");
+// 3. 发送请求
+xhr.send();
+// 4. 获取服务器与客户端的响应数据
+xhr.onload = function() {
+  console.log(xhr.responseText)
+}
+// 5. 可以通过 JSON.parse 对后端返回的数据进行反序列化
+xhr.onload = function() {
+  console.log(JSON.parse(xhr.responseText))
+}
+\`\`\`
+
+### 2.2 HTTP模块
+
+HTTP 模块是 Node.js 内置模块，用于创建基础 Web 服务器，处理客户端的请求和响应。
+
+\`\`\`js
+const http = require('http');
+
+const server = http.createServer((req, res) => {
+  res.setHeader('Content-Type', 'text/plain;charset=utf-8');
+  res.end('Hello Node.js Server');
+});
+
+server.listen(3000, () => {
+  console.log('服务运行在 http://localhost:3000');
+});
+\`\`\`
+
+### 2.3 Webpack 打包
+
+Webpack 是前端工程化打包工具，负责合并、压缩、编译项目文件，让代码能在浏览器正常运行。
+
+\`\`\`js
+const path = require('path');
+
+module.exports = {
+  entry: './src/index.js',
+  output: {
+    filename: 'bundle.js',
+    path: path.resolve(__dirname, 'dist')
+  },
+  module: {
+    rules: [
+      { test: /\.css$/, use: ['style-loader', 'css-loader'] }
+    ]
+  }
+};
+\`\`\`
+
+### 三、React
+
+### 3.1组件化思想
+
+React 的核心理念是**组件化**。将 UI 拆分为独立的、可复用的组件，每个组件只关注自身的逻辑和渲染。
+
+\`\`\`js
+function Welcome({ name }) {
+  return <h1>Hello, {name}</h1>;
+}
+\`\`\`
+
+### 3.2 组件通信
+
+父传子用 props，子传父用回调函数，复杂场景用全局状态管理，实现组件间数据共享与交互。
+
+\`\`\`js
+// 父传子（props）+ 子传父（回调函数）
+function Parent() {
+  const [msg, setMsg] = useState('父组件数据')
+  return (
+    <div>
+      <Child msg={msg} onSend={setMsg} />
+    </div>
+  )
+}
+
+function Child({ msg, onSend }) {
+  return <div>{msg}<button onClick={() => onSend('子组件传回')}>发送</button></div>
+}
+\`\`\`
+
+### 3.3 Hook
+
+React Hooks 让函数组件也能拥有状态和生命周期：
+
+- **useState** — 管理组件状态
+- **useEffect** — 处理副作用（数据请求、订阅等）
+- **useContext** — 跨组件共享数据
+- **useRef** — 访问 DOM 或保存可变值
+- **useMemo / useCallback** — 性能优化
+
+### 3.4路由
+
+使用 React Router 实现前端路由：
+
+\`\`\`js
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/about" element={<About />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+\`\`\`

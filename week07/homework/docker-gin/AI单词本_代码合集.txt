@@ -1,0 +1,1183 @@
+================================================================================
+                        AI智能单词本项目 - 核心代码全集
+            （用于喂给大模型进行代码分析或项目咨询）
+================================================================================
+
+目录索引：
+1. 项目结构概览
+2. 后端核心代码 (Go + Gin)
+3. 前端核心代码 (Vue3 + TypeScript)
+4. 数据库设计
+5. Docker部署配置
+6. 文档说明
+
+================================================================================
+                    1. 项目结构概览
+================================================================================
+
+docker-gin/
+├── backend/                          # Go后端
+│   ├── main.go                       # 入口文件
+│   ├── handlers/                     # 路由处理器
+│   │   ├── auth.go                   # 用户认证
+│   │   └── word.go                   # 单词管理
+│   ├── models/                       # 数据模型
+│   │   ├── user.go                   # 用户模型
+│   │   └── word.go                   # 单词模型
+│   ├── services/                     # 业务服务
+│   │   └── ai.go                     # AI调用服务
+│   ├── utils/                        # 工具函数
+│   │   ├── auth.go                   # JWT和密码
+│   │   └── middleware.go             # 中间件
+│   ├── go.mod                        # Go模块依赖
+│   ├── .env                          # 环境变量
+│   └── Dockerfile                    # 后端Dockerfile
+├── frontend/                         # Vue3前端
+│   ├── src/
+│   │   ├── App.vue                   # 主组件
+│   │   ├── utils/request.ts          # Axios封装
+│   │   ├── types/api.ts              # TypeScript类型
+│   │   └── main.ts                   # 入口
+│   ├── vite.config.ts                # Vite配置
+│   ├── nginx.conf                    # Nginx配置
+│   ├── package.json                  # 依赖配置
+│   └── Dockerfile                    # 前端Dockerfile
+├── docs/                             # 文档
+│   ├── init.sql                      # 数据库初始化
+│   ├── api.md                        # API文档
+│   └── db.md                         # 数据库设计
+├── docker-compose.yaml               # Docker编排
+└── README.md                         # 项目说明
+
+================================================================================
+                    2. 后端核心代码 (Go + Gin)
+================================================================================
+
+================================================================================
+文件: backend/main.go (应用入口与路由配置)
+================================================================================
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+
+	"backend/handlers"
+	"backend/utils"
+
+	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+)
+
+var DB *gorm.DB
+
+func initEnv() {
+	if err := godotenv.Load(); err != nil {
+		log.Println("未找到 .env 文件，使用系统环境变量")
+	}
+}
+
+func initDB() {
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
+		os.Getenv("DB_USER"), os.Getenv("DB_PASSWORD"), os.Getenv("DB_HOST"), os.Getenv("DB_PORT"), os.Getenv("DB_NAME"))
+
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("数据库连接失败: %v", err)
+	}
+	DB = db
+	log.Println("数据库连接成功!")
+}
+
+func main() {
+	initEnv()
+	initDB()
+
+	r := gin.Default()
+	// 公开路由 (无需登录)
+	api := r.Group("/api")
+	{
+		api.POST("/register", handlers.Register(DB))
+		api.POST("/login", handlers.Login(DB))
+	}
+
+	// 受保护路由 (需要登录)
+	protected := r.Group("/api")
+	protected.Use(utils.JWTAuthMiddleware())
+	{
+		protected.GET("/words/query", handlers.QueryWord(DB))
+		protected.POST("/words", handlers.SaveWord(DB))
+		protected.GET("/words", handlers.ListWords(DB))
+		protected.DELETE("/words/:id", handlers.DeleteWord(DB))
+	}
+	
+	r.Run()
+}
+```
+
+================================================================================
+文件: backend/handlers/auth.go (用户注册登录)
+================================================================================
+```go
+package handlers
+
+import (
+	"backend/models"
+	"backend/utils"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+type RegisterInput struct {
+	Username string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required,min=6"`
+}
+
+type LoginInput struct {
+	Username string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
+// Register 用户注册
+func Register(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var input RegisterInput
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误，请检查用户名和密码（至少6位）"})
+			return
+		}
+
+		var existingUser models.User
+		if err := db.Where("username = ?", input.Username).First(&existingUser).Error; err == nil {
+			c.JSON(http.StatusConflict, gin.H{"error": "用户名已被注册"})
+			return
+		}
+
+		hash, err := utils.HashPassword(input.Password)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "密码处理失败"})
+			return
+		}
+
+		user := models.User{
+			Username:     input.Username,
+			PasswordHash: hash,
+		}
+		if err := db.Create(&user).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建用户失败"})
+			return
+		}
+
+		c.JSON(http.StatusCreated, gin.H{"message": "注册成功", "user_id": user.ID})
+	}
+}
+
+// Login 用户登录
+func Login(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var input LoginInput
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+			return
+		}
+
+		var user models.User
+		if err := db.Where("username = ?", input.Username).First(&user).Error; err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "用户名或密码错误"})
+			return
+		}
+
+		if !utils.CheckPasswordHash(input.Password, user.PasswordHash) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "用户名或密码错误"})
+			return
+		}
+
+		token, err := utils.GenerateJWT(user.ID, user.Username)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "生成 Token 失败"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"message": "登录成功",
+			"token":   token,
+		})
+	}
+}
+```
+
+================================================================================
+文件: backend/handlers/word.go (单词管理接口)
+================================================================================
+```go
+package handlers
+
+import (
+	"backend/models"
+	"backend/services"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+func QueryWord(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		word := c.Query("word")
+		provider := c.Query("ai_provider")
+		userID := c.MustGet("userID").(uint)
+
+		if word == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "单词不能为空"})
+			return
+		}
+
+		var existingWord models.Word
+		if err := db.Where("user_id = ? AND word = ?", userID, word).First(&existingWord).Error; err == nil {
+			c.JSON(http.StatusOK, existingWord)
+			return
+		}
+
+		aiResult, err := services.FetchWordFromAI(word, provider)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "调用 AI 失败: " + err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"word":        word,
+			"definition":  aiResult.Definition,
+			"examples":    aiResult.Examples,
+			"ai_provider": provider,
+		})
+	}
+}
+
+func SaveWord(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.MustGet("userID").(uint)
+		var input models.Word
+
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "参数格式错误"})
+			return
+		}
+
+		input.UserID = userID
+		input.ID = 0
+
+		if err := db.Create(&input).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存失败"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "保存成功", "data": input})
+	}
+}
+
+func ListWords(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.MustGet("userID").(uint)
+		
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
+		
+		offset := (page - 1) * pageSize
+
+		var words []models.Word
+		var total int64
+
+		db.Model(&models.Word{}).Where("user_id = ?", userID).Count(&total)
+
+		db.Where("user_id = ?", userID).Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&words)
+
+		c.JSON(http.StatusOK, gin.H{
+			"total":     total,
+			"page":      page,
+			"page_size": pageSize,
+			"data":      words,
+		})
+	}
+}
+
+func DeleteWord(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.MustGet("userID").(uint)
+		wordID := c.Param("id")
+
+		result := db.Where("id = ? AND user_id = ?", wordID, userID).Delete(&models.Word{})
+		
+		if result.RowsAffected == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "记录不存在或无权限"})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
+	}
+}
+```
+
+================================================================================
+文件: backend/models/user.go (用户数据模型)
+================================================================================
+```go
+package models
+
+import "time"
+
+type User struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	Username     string    `gorm:"unique" json:"username"`
+	PasswordHash string    `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+func (User) TableName() string {
+	return "users"
+}
+```
+
+================================================================================
+文件: backend/models/word.go (单词数据模型)
+================================================================================
+```go
+package models
+
+import (
+	"time"
+	"gorm.io/gorm"
+)
+
+type Word struct {
+	ID         uint           `gorm:"primaryKey" json:"id"`
+	UserID     uint           `json:"user_id"`
+	Word       string         `json:"word"`
+	Definition string         `json:"definition"`
+	Examples   []string       `gorm:"serializer:json" json:"examples"`
+	AiProvider string         `json:"ai_provider"`
+	CreatedAt  time.Time      `json:"created_at"`
+	DeletedAt  gorm.DeletedAt `gorm:"index" json:"-"`
+}
+```
+
+================================================================================
+文件: backend/utils/auth.go (JWT和密码工具)
+================================================================================
+```go
+package utils
+
+import (
+	"os"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func HashPassword(password string) (string, error) {
+	bytes, err := bcrypt.GenerateFromPassword([]byte(password), 14)
+	return string(bytes), err
+}
+
+func CheckPasswordHash(password, hash string) bool {
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	return err == nil
+}
+
+func GenerateJWT(userID uint, username string) (string, error) {
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		secret = "fallback_secret_key"
+	}
+
+	claims := jwt.MapClaims{
+		"user_id":  userID,
+		"username": username,
+		"exp":      time.Now().Add(time.Hour * 24).Unix(),
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString([]byte(secret))
+}
+```
+
+================================================================================
+文件: backend/utils/middleware.go (JWT认证中间件)
+================================================================================
+```go
+package utils
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func JWTAuthMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "请求头中缺少 Authorization"})
+			c.Abort()
+			return
+		}
+
+		parts := strings.SplitN(authHeader, " ", 2)
+		if !(len(parts) == 2 && parts[0] == "Bearer") {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Token 格式错误，必须为 Bearer <token>"})
+			c.Abort()
+			return
+		}
+
+		tokenString := parts[1]
+		secret := os.Getenv("JWT_SECRET")
+		if secret == "" {
+			secret = "fallback_secret_key"
+		}
+
+		token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
+			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("未知的签名方法")
+			}
+			return []byte(secret), nil
+		})
+
+		if err != nil || !token.Valid {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "无效的或已过期的 Token"})
+			c.Abort()
+			return
+		}
+
+		if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
+			userID := uint(claims["user_id"].(float64))
+			c.Set("userID", userID)
+			c.Next()
+		} else {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "无法解析 Token 载荷"})
+			c.Abort()
+			return
+		}
+	}
+}
+```
+
+================================================================================
+文件: backend/services/ai.go (AI调用服务)
+================================================================================
+```go
+package services
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+)
+
+type AIResult struct {
+	Definition string   `json:"definition"`
+	Examples   []string `json:"examples"`
+}
+
+func FetchWordFromAI(word string, provider string) (*AIResult, error) {
+	var apiUrl string
+	var apiKey string
+	var modelName string
+
+	switch provider {
+	case "qwen":
+		apiUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+		apiKey = os.Getenv("ALIYUN_API_KEY")
+		modelName = "qwen-plus"
+	case "deepseek":
+		apiUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+		apiKey = os.Getenv("ALIYUN_API_KEY")
+		modelName = "deepseek-v3"
+	default:
+		return nil, fmt.Errorf("不支持的 AI 模型提供商: %s", provider)
+	}
+
+	if apiKey == "" {
+		return nil, fmt.Errorf("服务器未配置 %s 的 API Key", provider)
+	}
+
+	prompt := fmt.Sprintf(`请解释英文单词 "%s"。
+严格要求：返回的内容必须是一段纯 JSON 格式的数据，不要有任何 Markdown 标记，不要解释。
+JSON 格式如下：
+{
+  "definition": "中文释义",
+  "examples": ["例句1及中文翻译", "例句2及中文翻译", "例句3及中文翻译"]
+}`, word)
+
+	reqBody := map[string]interface{}{
+		"model": modelName,
+		"messages": []map[string]string{
+			{"role": "user", "content": prompt},
+		},
+		"response_format": map[string]string{"type": "json_object"},
+	}
+	jsonData, _ := json.Marshal(reqBody)
+
+	req, _ := http.NewRequest("POST", apiUrl, bytes.NewBuffer(jsonData))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+
+	client := &http.Client{}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("网络请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+
+	var aiResp struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(body, &aiResp); err != nil || len(aiResp.Choices) == 0 {
+		return nil, fmt.Errorf("AI 接口返回格式异常")
+	}
+
+	contentStr := aiResp.Choices[0].Message.Content
+	var result AIResult
+	if err := json.Unmarshal([]byte(contentStr), &result); err != nil {
+		return nil, fmt.Errorf("无法将 AI 的回答解析为单词 JSON 结构: %v", err)
+	}
+
+	return &result, nil
+}
+```
+
+================================================================================
+文件: backend/go.mod (Go模块依赖)
+================================================================================
+```go
+module backend
+
+go 1.25.0
+
+require (
+	github.com/gin-gonic/gin v1.12.0
+	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/joho/godotenv v1.5.1
+	golang.org/x/crypto v0.51.0
+	gorm.io/driver/mysql v1.6.0
+	gorm.io/gorm v1.31.1
+)
+```
+
+================================================================================
+                    3. 前端核心代码 (Vue3 + TypeScript)
+================================================================================
+
+================================================================================
+文件: frontend/src/App.vue (主组件)
+================================================================================
+```vue
+<template>
+  <div class="app-container">
+    <div v-if="!isLoggedIn" class="auth-card">
+      <h2 class="title">{{ isLoginMode ? '欢迎回来' : '注册新账号' }}</h2>
+      
+      <div class="form-group">
+        <label>用户名</label>
+        <input v-model="username" type="text" placeholder="请输入用户名" />
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input v-model="password" type="password" placeholder="请输入密码 (至少6位)" />
+      </div>
+      
+      <button class="primary-btn" @click="handleAuth">
+        {{ isLoginMode ? '登 录' : '注 册' }}
+      </button>
+      
+      <p class="toggle-text" @click="isLoginMode = !isLoginMode">
+        {{ isLoginMode ? '没有账号？点击注册' : '已有账号？点击登录' }}
+      </p>
+    </div>
+
+    <div v-else class="dashboard">
+      <header class="header">
+        <h1>🚀 智能英语学习助手</h1>
+        <button class="logout-btn" @click="handleLogout">退出登录</button>
+      </header>
+
+      <div class="main-content">
+        <div class="left-panel">
+          <div class="card search-card">
+            <h3>智能查询</h3>
+            <div class="search-bar">
+              <input v-model="searchWord" type="text" placeholder="输入想要查询的英文单词..." @keyup.enter="handleSearch" />
+              <select v-model="aiProvider">
+                <option value="qwen">通义千问 (Qwen)</option>
+                <option value="deepseek">DeepSeek</option>
+              </select>
+              <button class="primary-btn" :disabled="loading" @click="handleSearch">
+                {{ loading ? '思考中...' : '🔍 查询' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="searchResult" class="card result-card">
+            <div class="result-header">
+              <h2 class="word-title">{{ searchResult.word }}</h2>
+              <span class="ai-badge">来源: {{ searchResult.ai_provider }}</span>
+            </div>
+            <p class="definition"><strong>释义：</strong>{{ searchResult.definition }}</p>
+            
+            <div class="examples">
+              <strong>例句：</strong>
+              <ul>
+                <li v-for="(ex, index) in searchResult.examples" :key="index">{{ ex }}</li>
+              </ul>
+            </div>
+            
+            <button class="save-btn" @click="handleSaveWord">💾 保存到我的单词本</button>
+          </div>
+        </div>
+
+        <div class="right-panel">
+          <div class="card wordbook-card">
+            <h3>📚 我的单词本</h3>
+            <div class="word-list">
+              <div v-if="wordList.length === 0" class="empty-tip">
+                单词本空空如也，快去查个单词保存吧！
+              </div>
+              <div v-for="item in wordList" :key="item.id" class="word-item">
+                <div class="word-item-header">
+                  <strong>{{ item.word }}</strong>
+                  <button class="delete-btn" @click="handleDelete(item.id!)">删除</button>
+                </div>
+                <p class="word-item-def">{{ item.definition }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, onMounted } from 'vue';
+import http from './utils/request';
+import type { LoginResponse, WordData, WordListResponse } from './types/api';
+
+const isLoggedIn = ref<boolean>(!!localStorage.getItem('token'));
+const isLoginMode = ref<boolean>(true);
+const username = ref('');
+const password = ref('');
+
+const searchWord = ref('');
+const aiProvider = ref('qwen');
+const searchResult = ref<WordData | null>(null);
+const loading = ref(false);
+
+const wordList = ref<WordData[]>([]);
+
+onMounted(() => {
+  if (isLoggedIn.value) {
+    fetchWordbook();
+  }
+});
+
+const handleAuth = async () => {
+  if (!username.value || password.value.length < 6) {
+    alert('请填写用户名，且密码至少6位');
+    return;
+  }
+  
+  try {
+    const url = isLoginMode.value ? '/api/login' : '/api/register';
+    const data = await http.post<LoginResponse | any>(url, {
+      username: username.value,
+      password: password.value
+    });
+    
+    if (isLoginMode.value) {
+      localStorage.setItem('token', data.token);
+      isLoggedIn.value = true;
+      alert('登录成功！');
+      fetchWordbook();
+    } else {
+      alert('注册成功，请登录！');
+      isLoginMode.value = true;
+    }
+  } catch (error: any) {
+    alert((isLoginMode.value ? '登录失败: ' : '注册失败: ') + (error.response?.data?.error || error.message));
+  }
+};
+
+const handleLogout = () => {
+  localStorage.removeItem('token');
+  isLoggedIn.value = false;
+  searchResult.value = null;
+  wordList.value = [];
+  username.value = '';
+  password.value = '';
+};
+
+const handleSearch = async () => {
+  if (!searchWord.value.trim()) return;
+  
+  loading.value = true;
+  searchResult.value = null;
+  
+  try {
+    const data = await http.get<WordData>('/api/words/query', {
+      params: {
+        word: searchWord.value,
+        ai_provider: aiProvider.value
+      }
+    });
+    searchResult.value = data;
+  } catch (error: any) {
+    alert('查询失败: ' + (error.response?.data?.error || error.message));
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleSaveWord = async () => {
+  if (!searchResult.value) return;
+  
+  try {
+    await http.post('/api/words', searchResult.value);
+    alert('保存成功！');
+    fetchWordbook();
+  } catch (error: any) {
+    alert('保存失败: ' + (error.response?.data?.error || error.message));
+  }
+};
+
+const fetchWordbook = async () => {
+  try {
+    const res = await http.get<WordListResponse>('/api/words', {
+      params: { page: 1, page_size: 50 }
+    });
+    wordList.value = res.data; 
+  } catch (error) {
+    console.error('获取单词本失败', error);
+  }
+};
+
+const handleDelete = async (id: number) => {
+  if (!confirm('确定要删除这个单词吗？')) return;
+  
+  try {
+    await http.delete(`/api/words/${id}`);
+    fetchWordbook();
+  } catch (error: any) {
+    alert('删除失败: ' + (error.response?.data?.error || error.message));
+  }
+};
+</script>
+
+<style scoped>
+.app-container {
+  min-height: 100vh;
+  background-color: #f1f5f9;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+}
+
+.auth-card {
+  background: white;
+  padding: 40px;
+  border-radius: 16px;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+  width: 100%;
+  max-width: 400px;
+}
+.title { text-align: center; color: #1e293b; margin-bottom: 24px; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; margin-bottom: 8px; color: #475569; font-weight: 500; }
+.form-group input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; outline: none; }
+.form-group input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+.toggle-text { text-align: center; margin-top: 16px; color: #3b82f6; cursor: pointer; font-size: 14px;}
+
+button { cursor: pointer; border: none; border-radius: 6px; font-weight: 600; transition: all 0.2s; }
+.primary-btn { width: 100%; padding: 12px; background-color: #3b82f6; color: white; }
+.primary-btn:hover { background-color: #2563eb; }
+.logout-btn { padding: 8px 16px; background-color: #ef4444; color: white; }
+.save-btn { padding: 10px 20px; background-color: #10b981; color: white; margin-top: 16px;}
+.delete-btn { padding: 4px 8px; background-color: #fee2e2; color: #ef4444; font-size: 12px;}
+
+.dashboard { width: 100%; max-width: 1200px; height: 100vh; display: flex; flex-direction: column; }
+.header { display: flex; justify-content: space-between; align-items: center; padding: 20px; background: white; margin-bottom: 20px; }
+.main-content { display: flex; gap: 24px; padding: 0 20px; flex: 1; overflow: hidden; }
+
+.left-panel { flex: 2; display: flex; flex-direction: column; gap: 24px; }
+.search-bar { display: flex; gap: 12px; margin-top: 16px; }
+.search-bar input { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; }
+.search-bar select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white;}
+.search-bar .primary-btn { width: auto; padding: 0 24px; }
+
+.result-card { background: linear-gradient(to right bottom, #ffffff, #f8fafc); border: 1px solid #e2e8f0;}
+.result-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;}
+.word-title { margin: 0; font-size: 32px; color: #1e293b; }
+.ai-badge { background: #e0f2fe; color: #0369a1; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: bold;}
+.definition { font-size: 18px; color: #334155; line-height: 1.6; }
+.examples { margin-top: 20px; background: #f1f5f9; padding: 16px; border-radius: 8px;}
+.examples ul { margin: 10px 0 0 0; padding-left: 20px; color: #475569; line-height: 1.8;}
+
+.right-panel { flex: 1; display: flex; flex-direction: column; }
+.wordbook-card { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.word-list { overflow-y: auto; margin-top: 16px; padding-right: 8px; }
+.empty-tip { text-align: center; color: #94a3b8; padding: 40px 0; }
+.word-item { padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 12px; }
+.word-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;}
+.word-item-def { margin: 0; color: #64748b; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+</style>
+```
+
+================================================================================
+文件: frontend/src/utils/request.ts (Axios封装)
+================================================================================
+```typescript
+import axios from 'axios';
+import type { InternalAxiosRequestConfig, AxiosResponse, AxiosError } from 'axios';
+
+const request = axios.create({
+  baseURL: '',
+  timeout: 10000, 
+});
+
+request.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    const token = localStorage.getItem('token');
+    if (token && config.headers) {
+      config.headers['Authorization'] = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error: AxiosError) => {
+    return Promise.reject(error);
+  }
+);
+
+request.interceptors.response.use(
+  (response: AxiosResponse) => {
+    return response.data;
+  },
+  (error: AxiosError) => {
+    if (error.response?.status === 401) {
+      console.error('身份验证失败或已过期，请重新登录');
+      localStorage.removeItem('token');
+    }
+    return Promise.reject(error);
+  }
+);
+
+const http = {
+  get<T = any>(url: string, config?: any): Promise<T> {
+    return request.get(url, config);
+  },
+  post<T = any>(url: string, data?: any, config?: any): Promise<T> {
+    return request.post(url, data, config);
+  },
+  delete<T = any>(url: string, config?: any): Promise<T> {
+    return request.delete(url, config);
+  }
+};
+
+export default http;
+```
+
+================================================================================
+文件: frontend/src/types/api.ts (TypeScript类型定义)
+================================================================================
+```typescript
+export interface LoginResponse {
+  message: string;
+  token: string;
+}
+
+export interface WordData {
+  id?: number;
+  user_id?: number;
+  word: string;
+  definition: string;
+  examples: string[];
+  ai_provider: string;
+  created_at?: string;
+}
+
+export interface WordListResponse {
+  total: number;
+  page: number;
+  page_size: number;
+  data: WordData[];
+}
+```
+
+================================================================================
+文件: frontend/vite.config.ts (Vite配置与跨域代理)
+================================================================================
+```typescript
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+
+export default defineConfig({
+  plugins: [vue()],
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      }
+    }
+  }
+})
+```
+
+================================================================================
+文件: frontend/package.json (前端依赖)
+================================================================================
+```json
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "axios": "^1.16.0",
+    "vue": "^3.5.34"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.3",
+    "@vitejs/plugin-vue": "^6.0.6",
+    "@vue/tsconfig": "^0.9.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.0.12",
+    "vue-tsc": "^3.2.8"
+  }
+}
+```
+
+================================================================================
+                    4. 数据库设计
+================================================================================
+
+================================================================================
+文件: docs/init.sql (数据库初始化脚本)
+================================================================================
+```sql
+CREATE DATABASE IF NOT EXISTS `english_learning_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+USE `english_learning_db`;
+
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '用户主键ID',
+  `username` VARCHAR(50) NOT NULL UNIQUE COMMENT '用户名，必须唯一',
+  `password_hash` VARCHAR(255) NOT NULL COMMENT '哈希加密后的密码（严禁明文）',
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  INDEX `idx_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户认证表';
+
+CREATE TABLE IF NOT EXISTS `words` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '单词记录主键ID',
+  `user_id` BIGINT NOT NULL COMMENT '关联的用户ID',
+  `word` VARCHAR(100) NOT NULL COMMENT '查询的单词',
+  `definition` TEXT NOT NULL COMMENT '单词释义',
+  `examples` JSON NOT NULL COMMENT '3条例句（使用JSON格式存储）',
+  `ai_provider` VARCHAR(50) NOT NULL COMMENT '提供解析的AI来源',
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '保存时间',
+  `deleted_at` DATETIME DEFAULT NULL COMMENT '软删除时间',
+  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+  INDEX `idx_user_id` (`user_id`),
+  INDEX `idx_deleted_at` (`deleted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户个人的单词本';
+```
+
+================================================================================
+                    5. Docker部署配置
+================================================================================
+
+================================================================================
+文件: docker-compose.yaml (Docker编排)
+================================================================================
+```yaml
+services:
+  db:
+    image: mysql:8.0
+    container_name: english_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: english_learning_db
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD: app_password
+    volumes:
+      - ./docs/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - db_data:/var/lib/mysql
+    networks:
+      - app_network
+
+  backend:
+    build:
+      context: ./backend
+    container_name: english_backend
+    restart: always
+    environment:
+      DB_HOST: db
+      DB_USER: app_user
+      DB_PASSWORD: app_password
+      DB_PORT: 3306
+      DB_NAME: english_learning_db
+      ALIYUN_API_KEY: sk-7a57420930ff408192b104bda424c23c
+    depends_on:
+      - db
+    networks:
+      - app_network
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: english_frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - app_network
+
+networks:
+  app_network:
+    driver: bridge
+
+volumes:
+  db_data:
+```
+
+================================================================================
+文件: backend/Dockerfile (后端Dockerfile - 多阶段构建)
+================================================================================
+```dockerfile
+FROM golang:alpine AS builder
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -o server main.go
+
+FROM alpine:latest
+WORKDIR /root/
+COPY --from=builder /app/server .
+EXPOSE 8080
+CMD ["./server"]
+```
+
+================================================================================
+文件: frontend/Dockerfile (前端Dockerfile - 多阶段构建)
+================================================================================
+```dockerfile
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+```
+
+================================================================================
+文件: frontend/nginx.conf (Nginx反向代理配置)
+================================================================================
+```nginx
+server {
+    listen 80;
+    server_name localhost;
+
+    location / {
+        root /usr/share/nginx/html;
+        index index.html index.htm;
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://english_backend:8080/api/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+================================================================================
+                    6. API接口文档
+================================================================================
+
+API端点列表：
+
+1. POST /api/register - 用户注册
+2. POST /api/login - 用户登录
+3. GET /api/words/query - 智能查询单词
+4. POST /api/words - 保存单词
+5. GET /api/words - 获取单词列表（分页）
+6. DELETE /api/words/:id - 删除单词
+
+认证方式：
+- 登录后获取JWT Token
+- 在请求头添加：Authorization: Bearer <token>
+
+================================================================================
+                    项目特点总结
+================================================================================
+
+✅ 前后端分离：Vue3 + TypeScript + Go + Gin
+✅ JWT无状态认证
+✅ 密码Bcrypt哈希存储
+✅ AI大模型集成（通义千问/DeepSeek）
+✅ 数据库软删除
+✅ Docker容器化一键部署
+✅ Nginx反向代理处理跨域
+✅ 多阶段Docker镜像构建
+✅ MySQL数据库外键关联
+✅ RESTful API设计
+
+项目启动命令：
+docker-compose up -d
+
+访问地址：http://localhost

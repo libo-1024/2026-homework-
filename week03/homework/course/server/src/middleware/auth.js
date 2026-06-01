@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = 'homework_secret_key_2024';
+const JWT_SECRET = process.env.JWT_SECRET || 'homework_secret_key_2024';
 
 export { JWT_SECRET };
 

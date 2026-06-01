@@ -1,0 +1,95 @@
+// 指定使用 Protobuf 协议的第三版
+syntax = "proto3";
+
+// 定义包名，防止不同服务之间的命名冲突
+package recruitment;
+
+// 极其重要：告诉编译器生成的 Go 代码放在哪个目录下
+// 这里表示生成到当前目录（或指定的 pb 文件夹）下
+option go_package = "./pb";
+
+// =======================================================
+// 1. 定义 Service (服务接口)
+// 相当于 Node.js 里的 Router 路由定义
+// =======================================================
+service RecruitmentService {
+  // 用户登录 (HR与候选人共用，Web 层校验完 HTTP 参数后，调这个接口去 Logic 层查库)
+  rpc Login (LoginRequest) returns (LoginResponse);
+
+  // HR 核心功能：发布岗位
+  rpc CreateJob (CreateJobRequest) returns (CreateJobResponse);
+
+  // 候选人核心功能：投递简历
+  rpc DeliverJob (DeliverJobRequest) returns (DeliverJobResponse);
+
+
+  // AI 核心功能：HR 发起自然语言问答
+  rpc AskAI (AskAIRequest) returns (AskAIResponse);
+
+  // 新增：获取私有 OSS 的临时上传签名 URL
+  rpc GetOSSPreSignedUrl (GetOSSSignRequest) returns (GetOSSSignResponse);
+}
+
+// =======================================================
+// 2. 定义 Message (数据结构)
+// 相当于 TypeScript 里的 interface
+// =======================================================
+
+// --- 登录相关 ---
+message LoginRequest {
+  string username = 1; // 这里的 = 1, = 2 不是赋值！是字段在二进制数据中的“站位编号”
+  string password = 2; // 编号一旦定了就永远不能改，这保证了前向兼容性
+}
+
+message LoginResponse {
+  int64 user_id = 1;
+  string token = 2;    // Logic 层生成的 JWT 令牌
+  int32 role = 3;      // 角色: 1=HR, 2=候选人
+  string message = 4;  // 成功或失败的提示信息
+}
+
+// --- 岗位相关 ---
+message CreateJobRequest {
+  int64 hr_id = 1;
+  string title = 2;
+  string description = 3;
+}
+
+message CreateJobResponse {
+  int64 job_id = 1;
+  string message = 2;
+}
+
+// --- 投递相关 ---
+message DeliverJobRequest {
+  int64 job_id = 1;
+  int64 candidate_id = 2;
+  string resume_oss_url = 3; // 必须校验候选人是否上传了合规简历
+}
+
+message DeliverJobResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+// --- AI 问答相关 ---
+message AskAIRequest {
+  int64 hr_id = 1;
+  string question = 2; // HR 在前端输入的自然语言，例如："今天有多少人投递了前端岗位？"
+}
+
+message AskAIResponse {
+  string answer = 1;   // 经过 Logic 层大模型处理后返回的自然语言回答
+}
+
+// oSS  
+message GetOSSSignRequest {
+  int64 user_id = 1;
+  string file_name = 2; // 前端传来的原始文件名（需校验后缀）
+}
+
+message GetOSSSignResponse {
+  string upload_url = 1;  // 给前端直接发起 PUT 请求的上传链接
+  string object_key = 2;  // 文件在云端的相对路径，前端后续要把这个存进数据库
+  string message = 3;
+}

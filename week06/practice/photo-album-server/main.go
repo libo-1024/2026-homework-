@@ -1,14 +1,23 @@
 package main
 
 import (
+	"log"
 	"photo-album-server/controllers"
 	"photo-album-server/middlewares"
 	"photo-album-server/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
 )
 
+func initEnv() {
+	if err := godotenv.Load(); err != nil {
+		log.Println("未找到 .env 文件，使用系统环境变量")
+	}
+}
+
 func main() {
+	initEnv()
 	// 1. 初始化数据库及自动建表
 	models.InitDB()
 
